@@ -2,6 +2,10 @@
 
 import type { ParaBirimiAyarlari } from "@/lib/para-birimi";
 import type { KvkkAyarlari } from "@/lib/kvkk-sablonlari";
+import type { SadakatAyarlari, SadakatUye } from "@/lib/sadakat";
+import { masaGuvenlikAl as masaGuvenlikAlStore } from "@/lib/masa-oturum-client";
+
+export type { SadakatAyarlari, SadakatUye } from "@/lib/sadakat";
 
 export type PlanId = "ucretsiz" | "menu" | "menu-adisyon" | "tam";
 export type OdemeTipi = "aylik" | "yillik";
@@ -185,6 +189,12 @@ export type Siparis = {
   garsonServis?: { userId: string; ad: string };
   /** Garson / hesap çağrısını üstlenen */
   garsonUstlenen?: { userId: string; ad: string; iso: string };
+  /** Çağrı alt türü (su, pecete, garson, hesap) */
+  cagriAlt?: string;
+  /** Garson ekranında görünen çağrı metni */
+  cagriEtiket?: string;
+  /** Hesap çağrısında müşterinin ödeme tercihi */
+  hesapOdemeTercih?: OdemeKanal;
 };
 
 export type Abonelik = {
@@ -247,6 +257,10 @@ export type Isletme = {
   kvkk?: KvkkAyarlari;
   /** Masa QR siparişi: garson açar, ilk cihaz bağlanır, yabancı cihaz onay bekler */
   masaGuvenlik?: import("@/lib/masa-oturum").MasaGuvenlikAyarlari;
+  /** Damga / hediye programı */
+  sadakat?: SadakatAyarlari;
+  /** Normalize telefon → üye */
+  sadakatUyeler?: Record<string, SadakatUye>;
 };
 
 const STORAGE_KEY = "sofra-isletme-v2";
@@ -645,23 +659,36 @@ export function siparisGarsonUstlen(
   };
 }
 
+export type MasaCagriOpts = {
+  hesapOdemeTercih?: OdemeKanal;
+  cagriAlt?: string;
+  cagriEtiket?: string;
+  kaynakCihazId?: string;
+};
+
 /** Masadan garson / hesap çağrısı — stok düşmez, mutfağa gitmez. */
 export function masaCagriOlustur(
   isletme: Isletme,
   masaId: string,
   tur: "garson" | "hesap",
+  opts?: MasaCagriOpts,
 ): Isletme {
   const masa = isletme.masalar.find((m) => m.id === masaId);
-  const etiket = tur === "garson" ? "Garson çağrısı" : "Hesap isteği";
+  const varsayilan = tur === "garson" ? "Garson çağrısı" : "Hesap isteği";
+  const etiket = opts?.cagriEtiket ?? varsayilan;
   const siparis: Siparis = {
     id: idUret("sip"),
     masaId,
     masaAd: masa?.ad ?? "Masa",
-    kalemler: [{ urunId: `_cagri_${tur}`, ad: etiket, fiyat: 0, adet: 1 }],
+    kalemler: [{ urunId: `_cagri_${opts?.cagriAlt ?? tur}`, ad: etiket, fiyat: 0, adet: 1 }],
     durum: "yeni",
     olusturulma: Date.now(),
     stokDusuldu: false,
     tur,
+    cagriAlt: opts?.cagriAlt,
+    cagriEtiket: opts?.cagriEtiket,
+    hesapOdemeTercih: opts?.hesapOdemeTercih,
+    kaynakCihazId: opts?.kaynakCihazId,
   };
   return { ...isletme, siparisler: [siparis, ...isletme.siparisler] };
 }
@@ -1016,6 +1043,66 @@ export function adisyonKalemIkram(
       ),
     },
   };
+}
+
+/** Garson: hesap çağrısını kapat — açık adisyonları tahsil et, oturumu kapat. */
+export function hesapTamamla(
+  isletme: Isletme,
+  cagriSiparisId: string,
+  garson?: { userId: string; ad: string },
+): { isletme: Isletme; hata?: string } {
+  const cagri = isletme.siparisler.find((s) => s.id === cagriSiparisId);
+  if (!cagri || cagri.tur !== "hesap") return { isletme, hata: "Hesap çağrısı bulunamadı" };
+  if (["iptal", "odendi"].includes(cagri.durum)) return { isletme, hata: "Çağrı zaten kapalı" };
+
+  const kanal: OdemeKanal =
+    cagri.hesapOdemeTercih === "kart-masa" || cagri.hesapOdemeTercih === "nakit"
+      ? cagri.hesapOdemeTercih
+      : "nakit";
+  let g = isletme;
+  const masaId = cagri.masaId;
+
+  for (const acik of masaAcikAdisyonlar(g, masaId)) {
+    const kalan = adisyonKalan(acik);
+    if (kalan > 0.009) {
+      const odeme = kasaOde(g, acik.id, { odemeler: [{ kanal, tutar: kalan }] });
+      if (odeme.hata) return odeme;
+      g = odeme.isletme;
+    } else {
+      g = {
+        ...g,
+        siparisler: g.siparisler.map((s) =>
+          s.id === acik.id ? { ...s, durum: "odendi" as const } : s,
+        ),
+      };
+    }
+  }
+
+  const iso = new Date().toISOString();
+  g = {
+    ...g,
+    siparisler: g.siparisler.map((s) =>
+      s.id === cagriSiparisId
+        ? {
+            ...s,
+            durum: "odendi" as const,
+            garsonUstlenen:
+              s.garsonUstlenen ??
+              (garson ? { userId: garson.userId, ad: garson.ad, iso } : undefined),
+          }
+        : s,
+    ),
+  };
+
+  if (masaGuvenlikAlStore(g).aktif) {
+    const guv = masaGuvenlikAlStore(g);
+    const { [masaId]: _kapat, ...restMasalar } = guv.masalar;
+    g = {
+      ...g,
+      masaGuvenlik: { ...guv, masalar: restMasalar },
+    } as Isletme;
+  }
+  return { isletme: g };
 }
 
 export function kasaOde(
