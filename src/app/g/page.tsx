@@ -22,6 +22,7 @@ import {
 import { efektifPlanId, ozellikAcikMiIsletme } from "@/lib/plan-kilit";
 import { siparisBipCal } from "@/lib/siparis-bip";
 import { masaGuvenlikAl } from "@/lib/masa-guvenlik";
+import { masaHaritaSinif, masaDurumHaritasi } from "@/lib/masa-harita";
 import { adisyonKalan, siparisAktifMi, type Siparis } from "@/lib/store";
 import { usePersonelCanli } from "@/lib/use-personel-canli";
 
@@ -192,6 +193,24 @@ export default function GarsonPage() {
     await yenile();
   }
 
+  async function hesapTamamla(siparisId: string) {
+    if (!isletme) return;
+    setIslemId(siparisId);
+    const yanit = await fetch(`/api/m/${isletme.slug}/siparis`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ siparisId, hesapTamamla: true }),
+    });
+    setIslemId(null);
+    if (!yanit.ok) {
+      const veri = (await yanit.json()) as { hata?: string };
+      setToast(veri.hata ?? "Hesap kapatılamadı");
+      return;
+    }
+    setToast("Hesap kapatıldı");
+    await yenile();
+  }
+
   async function patchDurum(siparisId: string, durum: "odendi" | "servis") {
     if (!isletme) return;
     setIslemId(siparisId);
@@ -273,6 +292,7 @@ export default function GarsonPage() {
   const masalar = istasyonSirala(
     istasyonFiltrele(masaIstasyonlari(isletme, cagrilar), filtre, ara),
   );
+  const haritaMap = new Map(masaDurumHaritasi(isletme, simdi).map((s) => [s.masa.id, s]));
   const siparisListe = aktifSiparisler
     .filter(siparisAktifMi)
     .slice()
@@ -525,18 +545,21 @@ export default function GarsonPage() {
               {masalar.map((m) => {
                 const dolu = m.adisyonlar.length > 0;
                 const hazirMi = m.oncelikDurum === "hazir";
+                const harita = haritaMap.get(m.masa.id);
+                const cerceve =
+                  harita != null
+                    ? masaHaritaSinif(harita.durum, harita.uzunBekleme)
+                    : m.cagri
+                      ? "border-amber-400 bg-amber-50 shadow-sm"
+                      : hazirMi
+                        ? "border-emerald-400 bg-emerald-50"
+                        : dolu
+                          ? "border-brand/50 bg-brand/5"
+                          : "border-dashed border-line bg-card";
                 return (
                   <div
                     key={m.masa.id}
-                    className={`flex min-h-[8.25rem] flex-col justify-between rounded-3xl border-2 p-3.5 ${
-                      m.cagri
-                        ? "border-amber-400 bg-amber-50 shadow-sm"
-                        : hazirMi
-                          ? "border-emerald-400 bg-emerald-50"
-                          : dolu
-                            ? "border-brand/50 bg-brand/5"
-                            : "border-dashed border-line bg-card"
-                    }`}
+                    className={`flex min-h-[8.25rem] flex-col justify-between rounded-3xl border-2 p-3.5 ${cerceve}`}
                   >
                     <Link href={`/g/masa/${m.masa.id}`} className="min-w-0">
                       <div className="flex items-start justify-between gap-1">
@@ -593,10 +616,14 @@ export default function GarsonPage() {
                         <button
                           type="button"
                           disabled={islemId === m.cagri.id}
-                          onClick={() => patchDurum(m.cagri!.id, "odendi")}
+                          onClick={() =>
+                            m.cagri!.tur === "hesap" && masaGuvenlik
+                              ? void hesapTamamla(m.cagri!.id)
+                              : void patchDurum(m.cagri!.id, "odendi")
+                          }
                           className="rounded-full bg-amber-800 px-2.5 py-1 text-[11px] font-semibold text-white disabled:opacity-50"
                         >
-                          Tamam
+                          {m.cagri.tur === "hesap" && masaGuvenlik ? "Hesap kapat" : "Tamam"}
                         </button>
                       ) : hazirMi ? (
                         <button

@@ -35,8 +35,20 @@ export function cagriMi(s: Siparis) {
 }
 
 export function cagriEtiket(s: Siparis) {
+  if (s.cagriEtiket) return s.cagriEtiket;
   if (s.tur === "odeme") return s.kalemler[0]?.ad ? `Ödendi · ${s.kalemler[0].ad}` : "Online ödendi";
-  if (s.tur === "hesap") return "Hesap istiyor";
+  if (s.tur === "hesap") {
+    const pref =
+      s.hesapOdemeTercih === "nakit"
+        ? "Nakit"
+        : s.hesapOdemeTercih === "kart-masa"
+          ? "Kart"
+          : null;
+    return pref ? `Hesap · ${pref}` : "Hesap istiyor";
+  }
+  if (s.cagriAlt === "su") return "Su istiyor";
+  if (s.cagriAlt === "pecete") return "Peçete istiyor";
+  if (s.cagriAlt === "ek-malzeme") return "Ek malzeme istiyor";
   return "Garson çağırdı";
 }
 

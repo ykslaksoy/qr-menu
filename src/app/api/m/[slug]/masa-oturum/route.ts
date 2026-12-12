@@ -27,6 +27,8 @@ import {
   masaKatilQrIleKatil,
   masaKatilQrUret,
   masaOturumBakim,
+  masaOturumBirlestir,
+  masaOturumVeSiparisTasi,
   masaTaramaKaydet,
   masaYeniCihazRozetiKaldir,
 } from "@/lib/masa-oturum";
@@ -101,6 +103,7 @@ export async function POST(req: Request, { params }: Params) {
     donenQrToken?: string;
     katilQrToken?: string;
     konum?: { lat: number; lng: number };
+    hedefMasaId?: string;
   };
 
   if (!body.masaId) return NextResponse.json({ hata: "masaId gerekli" }, { status: 400 });
@@ -113,6 +116,8 @@ export async function POST(req: Request, { params }: Params) {
     "talep-ustlen",
     "hesap-yeniden-ac",
     "yeni-cihaz-temizle",
+    "masa-tasi",
+    "masa-birlestir",
   ]);
 
   if (body.islem === "tarama" && body.cihazId) {
@@ -310,6 +315,27 @@ export async function POST(req: Request, { params }: Params) {
       masaYeniCihazRozetiKaldir(i, body.masaId, body.cihazId!),
     );
     return NextResponse.json({ ok: true });
+  }
+  if (
+    (body.islem === "masa-tasi" || body.islem === "masa-birlestir") &&
+    body.hedefMasaId
+  ) {
+    try {
+      const kayit = await isletmeAtomikGuncelle(slug, (i) => {
+        const r =
+          body.islem === "masa-birlestir"
+            ? masaOturumBirlestir(i, body.masaId, body.hedefMasaId!)
+            : masaOturumVeSiparisTasi(i, body.masaId, body.hedefMasaId!);
+        if (r.hata) throw new Error(r.hata);
+        return r.isletme;
+      });
+      if (!kayit) return NextResponse.json({ hata: "İşletme bulunamadı" }, { status: 404 });
+      canliYayin(slug, { tur: "siparis", ts: Date.now() });
+      return NextResponse.json({ ok: true });
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : "Taşınamadı";
+      return NextResponse.json({ hata: msg }, { status: 400 });
+    }
   }
 
   return NextResponse.json({ hata: "Geçersiz işlem" }, { status: 400 });

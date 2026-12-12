@@ -83,6 +83,23 @@ export type TaramaLogKayit = {
   not?: string;
 };
 
+export type KdsIstasyonAtama = "bar" | "mutfak" | "tatli";
+
+export type MusteriCagriButonId = "su" | "pecete" | "garson" | "hesap" | "ek-malzeme";
+
+export const VARSAYILAN_MUSTERI_CAGRI_BUTONLARI: MusteriCagriButonId[] = ["su", "pecete", "garson"];
+
+export const VARSAYILAN_MASA_UZUN_BEKLEME_DK = 15;
+export const VARSAYILAN_CAGRI_DAKIKA_LIMIT = 2;
+
+export function musteriCagriButonlariAl(
+  g: Pick<MasaGuvenlikAyarlari, "musteriCagriButonlari">,
+): MusteriCagriButonId[] {
+  const ham = g.musteriCagriButonlari;
+  if (!ham?.length) return [...VARSAYILAN_MUSTERI_CAGRI_BUTONLARI];
+  return ham;
+}
+
 export type MasaGuvenlikAyarlari = {
   aktif: boolean;
   guvenlikModu?: GuvenlikModu;
@@ -99,6 +116,14 @@ export type MasaGuvenlikAyarlari = {
   adisyonEtiketOzel?: string;
   /** Garson hızlı servis kısayolları (ürün id, sıralı, en fazla 8) */
   hizliUrunIds?: string[];
+  /** KDS: kategori → istasyon (panel) */
+  kdsKategoriIstasyon?: Record<string, KdsIstasyonAtama>;
+  /** Masa haritası: uzun bekleyen sipariş eşiği (dk) */
+  masaUzunBeklemeDk?: number;
+  /** Müşteri çağrısı — cihaz başına dakika limiti */
+  cagriDakikaLimit?: number;
+  /** Müşteri menüsü çağrı tuşları (sıralı) */
+  musteriCagriButonlari?: MusteriCagriButonId[];
   masalar: Record<string, MasaOturumKayit>;
   taramaLog?: TaramaLogKayit[];
 };
@@ -170,6 +195,10 @@ export function masaGuvenlikAl(isletme: Isletme): MasaGuvenlikAyarlari {
     adisyonEtiketPreset: raw.adisyonEtiketPreset ?? VARSAYILAN_ADISYON_ETIKET_PRESET,
     adisyonEtiketOzel: raw.adisyonEtiketOzel,
     hizliUrunIds: raw.hizliUrunIds,
+    kdsKategoriIstasyon: raw.kdsKategoriIstasyon,
+    masaUzunBeklemeDk: raw.masaUzunBeklemeDk ?? VARSAYILAN_MASA_UZUN_BEKLEME_DK,
+    cagriDakikaLimit: raw.cagriDakikaLimit ?? VARSAYILAN_CAGRI_DAKIKA_LIMIT,
+    musteriCagriButonlari: raw.musteriCagriButonlari,
     masalar: migrateMasalar(raw.masalar as Record<string, unknown>),
     taramaLog: raw.taramaLog ?? [],
   };

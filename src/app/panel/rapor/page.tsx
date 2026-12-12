@@ -2,6 +2,10 @@
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
+
+function istanbulGunStr(simdi = Date.now()) {
+  return new Date(simdi).toLocaleDateString("sv-SE", { timeZone: "Europe/Istanbul" });
+}
 import { PlanKilit } from "@/components/PlanKilit";
 import { useIsletme } from "@/lib/useIsletme";
 import { formatTl } from "@/lib/abonelik";
@@ -12,10 +16,16 @@ import {
   kanalSirasi,
   masaSirasi,
   odemeSirasi,
+  garsonSatisOzeti,
+  gunSonuCsv,
+  hizliServisGeriAlSayisi,
+  iptalSayisi,
+  itirazSayisi,
   raporCsv,
   raporSiparisleri,
   saatlikCiro,
   satisOzet,
+  siparislerGunAraligi,
   urunSirasi,
   type RaporAralik,
 } from "@/lib/satis-analitik";
@@ -30,6 +40,7 @@ const ARALIKLAR: { id: RaporAralik; etiket: string }[] = [
 export default function PanelRaporPage() {
   const { isletme } = useIsletme();
   const [aralik, setAralik] = useState<RaporAralik>("bugun");
+  const [gunTarih, setGunTarih] = useState(() => istanbulGunStr());
 
   const siparisler = useMemo(
     () => (isletme ? raporSiparisleri(isletme, aralik) : []),
@@ -46,6 +57,17 @@ export default function PanelRaporPage() {
     [saatlik],
   );
 
+  const gunSiparisler = useMemo(
+    () => (isletme ? siparislerGunAraligi(isletme, gunTarih) : []),
+    [isletme, gunTarih],
+  );
+  const gunSiparisOzeti = useMemo(
+    () => gunSiparisler.filter((s) => !s.tur || s.tur === "siparis"),
+    [gunSiparisler],
+  );
+  const gunOzet = useMemo(() => satisOzet(gunSiparisOzeti), [gunSiparisOzeti]);
+  const gunGarsonlar = useMemo(() => garsonSatisOzeti(gunSiparisOzeti), [gunSiparisOzeti]);
+
   if (!isletme) return null;
 
   if (!ozellikAcikMiIsletme(isletme, "analitik")) {
@@ -57,6 +79,18 @@ export default function PanelRaporPage() {
         tamSayfa
       />
     );
+  }
+
+  function gunSonuIndir() {
+    if (!isletme) return;
+    const csv = gunSonuCsv(isletme, gunTarih, gunSiparisler, gunOzet);
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `gun-sonu-${gunTarih}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
   }
 
   function csvIndir() {
@@ -102,6 +136,52 @@ export default function PanelRaporPage() {
           </button>
         ))}
       </div>
+
+      <section className="mt-8 rounded-2xl border border-line bg-card p-5">
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <h2 className="font-semibold">Gün sonu (İstanbul)</h2>
+            <p className="mt-1 text-xs text-muted">Seçilen takvim günü için özet ve garson performansı.</p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <input
+              type="date"
+              value={gunTarih}
+              onChange={(e) => setGunTarih(e.target.value || istanbulGunStr())}
+              className="rounded-full border border-line px-3 py-1.5 text-sm"
+            />
+            <button
+              type="button"
+              onClick={gunSonuIndir}
+              className="rounded-full border border-line bg-card px-4 py-1.5 text-sm font-medium hover:border-brand/40"
+            >
+              Gün sonu CSV
+            </button>
+          </div>
+        </div>
+        <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-6">
+          <Kart baslik="Ciro" deger={formatTl(gunOzet.ciro)} />
+          <Kart baslik="Ödenen adisyon" deger={String(gunOzet.odendi)} />
+          <Kart baslik="İptal" deger={String(iptalSayisi(gunSiparisler))} />
+          <Kart baslik="Hızlı servis geri al" deger={String(hizliServisGeriAlSayisi(gunSiparisler))} />
+          <Kart baslik="İtiraz kalemi" deger={String(itirazSayisi(gunSiparisler))} />
+          <Kart baslik="Açık (gün)" deger={String(gunOzet.acik)} />
+        </div>
+        {gunGarsonlar.length > 0 ? (
+          <ul className="mt-4 space-y-1 text-sm">
+            {gunGarsonlar.slice(0, 8).map((g) => (
+              <li key={g.ad} className="flex justify-between gap-2 border-b border-line/50 py-1.5 last:border-0">
+                <span>{g.ad}</span>
+                <span className="text-muted">
+                  {g.siparis} sipariş · {g.servis} servis · {formatTl(g.ciro)}
+                </span>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="mt-3 text-sm text-muted">Bu gün için garson kaydı yok.</p>
+        )}
+      </section>
 
       <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
         <Kart baslik="Sipariş" deger={String(ozet.siparis)} />
