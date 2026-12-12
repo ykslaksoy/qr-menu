@@ -101,10 +101,14 @@ export type TemaAyar = {
 export type SiparisKanal = "qr" | "dokun" | "ses" | "serbest";
 
 export type SiparisKalemi = {
+  /** Satır kimliği (itiraz / tekrar sipariş) */
+  kalemId?: string;
   urunId: string;
   ad: string;
   fiyat: number;
   adet: number;
+  /** Tur içi eklenme (ms) */
+  eklenme?: number;
   /** Seçilen malzemelerin özeti (mutfak/garson için) */
   secenekOzet?: string;
   secenekIds?: string[];
@@ -116,6 +120,7 @@ export type SiparisKalemi = {
   not?: string;
   /** KDS istasyon ipucu */
   istasyon?: "bar" | "mutfak" | "tatli";
+  itiraz?: { cihazId: string; iso: string; acik: boolean };
 };
 
 export type StokHareketTur = "satis" | "iade" | "sayim" | "giris" | "acilis";
@@ -163,6 +168,8 @@ export type Siparis = {
   odemeler?: KasaOdeme[];
   /** QR müşteri cihazı — garson «yeni cihaz» rozeti */
   kaynakCihazId?: string;
+  /** Masa oturumu ile ilişki */
+  masaOturumKimligi?: string;
 };
 
 export type Abonelik = {
@@ -504,25 +511,48 @@ export function stokSayim(
   ]);
 }
 
+function kalemleriTurIcinHazirla(kalemler: SiparisKalemi[]): SiparisKalemi[] {
+  const simdi = Date.now();
+  return kalemler.map((k) => ({
+    ...k,
+    kalemId: k.kalemId ?? idUret("klm"),
+    eklenme: k.eklenme ?? simdi,
+  }));
+}
+
 export function siparisOlustur(
   isletme: Isletme,
   masaId: string,
   kalemler: SiparisKalemi[],
+  opts?: { kaynakCihazId?: string; masaOturumKimligi?: string },
 ): Isletme {
   const masa = isletme.masalar.find((m) => m.id === masaId);
+  const hazir = kalemleriTurIcinHazirla(kalemler);
   const siparis: Siparis = {
     id: idUret("sip"),
     masaId,
     masaAd: masa?.ad ?? "Masa",
-    kalemler,
+    kalemler: hazir,
     durum: "yeni",
     olusturulma: Date.now(),
     stokDusuldu: true,
     tur: "siparis",
+    kaynakCihazId: opts?.kaynakCihazId,
+    masaOturumKimligi: opts?.masaOturumKimligi,
   };
-  let sonraki = stokDus(isletme, kalemler);
+  let sonraki = stokDus(isletme, hazir);
   sonraki = { ...sonraki, siparisler: [siparis, ...sonraki.siparisler] };
   return sonraki;
+}
+
+/** Yeni sipariş turu — önceki turlarla birleştirilmez. */
+export function siparisTuruEkle(
+  isletme: Isletme,
+  masaId: string,
+  kalemler: SiparisKalemi[],
+  opts?: { kaynakCihazId?: string; masaOturumKimligi?: string },
+): Isletme {
+  return siparisOlustur(isletme, masaId, kalemler, opts);
 }
 
 /** Masadan garson / hesap çağrısı — stok düşmez, mutfağa gitmez. */
@@ -558,8 +588,15 @@ export function adisyonaKalemEkle(
   masaId: string,
   kalemler: SiparisKalemi[],
   siparisId?: string,
-  opts?: { kaynakCihazId?: string },
+  opts?: { kaynakCihazId?: string; masaOturumKimligi?: string; ayriTur?: boolean },
 ): Isletme {
+  if (opts?.ayriTur) {
+    return siparisTuruEkle(isletme, masaId, kalemler, {
+      kaynakCihazId: opts.kaynakCihazId,
+      masaOturumKimligi: opts.masaOturumKimligi,
+    });
+  }
+
   const acik = siparisId
     ? isletme.siparisler.find((s) => s.id === siparisId && siparisAktifMi(s))
     : isletme.siparisler.find((s) => s.masaId === masaId && siparisAktifMi(s));
@@ -818,7 +855,7 @@ export function adisyonaSerbestKalemEkle(
   fiyat: number,
   adet: number,
   siparisId?: string,
-  ekstra?: { not?: string; istasyon?: "bar" | "mutfak" | "tatli" },
+  ekstra?: { not?: string; istasyon?: "bar" | "mutfak" | "tatli"; ayriTur?: boolean },
 ): Isletme {
   const kalem: SiparisKalemi = {
     urunId: idUret("serbest"),
@@ -829,7 +866,7 @@ export function adisyonaSerbestKalemEkle(
     not: ekstra?.not?.trim() || undefined,
     istasyon: ekstra?.istasyon,
   };
-  return adisyonaKalemEkle(isletme, masaId, [kalem], siparisId);
+  return adisyonaKalemEkle(isletme, masaId, [kalem], siparisId, ekstra?.ayriTur ? { ayriTur: true } : undefined);
 }
 
 export function adisyonIndirimUygula(

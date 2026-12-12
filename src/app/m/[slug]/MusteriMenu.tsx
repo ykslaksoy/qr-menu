@@ -7,6 +7,11 @@ import { MenuUrunKarti } from "@/components/MenuUrunKarti";
 import { MenuReferansKaydet } from "@/components/MenuReferansKaydet";
 import { UrunSecenekModal } from "@/components/UrunSecenekModal";
 import { UrunDetayModal } from "@/components/UrunDetayModal";
+import {
+  DijitalAdisyonCubugu,
+  MusteriAdisyonCekmece,
+  useDijitalAdisyon,
+} from "@/components/DijitalAdisyonSheet";
 import { HesapOdemeModal } from "@/components/HesapOdemeModal";
 import { MenuTercihCubugu } from "@/components/MenuTercihCubugu";
 import { formatTl } from "@/lib/abonelik";
@@ -56,6 +61,7 @@ type MenuVeri = {
   filigran?: boolean;
   siparisAcik?: boolean;
   masaGuvenlikAktif?: boolean;
+  adisyonMusteriEtiket?: string;
   adetAlti?: {
     aktif: boolean;
     limit: number;
@@ -83,6 +89,7 @@ export default function MusteriMenuClient({
   const searchParams = useSearchParams();
   const slug = params.slug;
   const masaParam = searchParams.get("masa") ?? "1";
+  const adisyonDeepLink = searchParams.get("adisyon") === "1";
   // /m/demo (no query) still uses default masa "1" for display — enable siparis
   // unless explicitly disabled with ?siparis=0
   const siparisIstegi =
@@ -101,6 +108,8 @@ export default function MusteriMenuClient({
   const [dil, setDil] = useState<MenuDil>("tr");
   const [cagriGonderiliyor, setCagriGonderiliyor] = useState(false);
   const [hesapAcik, setHesapAcik] = useState(false);
+  const [adisyonCekmece, setAdisyonCekmece] = useState(false);
+  const [adisyonYenile, setAdisyonYenile] = useState(0);
   const [haricAlerjenler, setHaricAlerjenler] = useState<string[]>([]);
   const [ara, setAra] = useState("");
   const [duzenOverride, setDuzenOverride] = useState<MenuDuzen | null>(null);
@@ -232,6 +241,24 @@ export default function MusteriMenuClient({
     );
   }, [menu, masaParam]);
 
+  const dijitalAdisyonBar = Boolean(
+    menu?.masaGuvenlikAktif &&
+      masa &&
+      siparisIstegi &&
+      menu.siparisAcik &&
+      oturumSiparisAcik,
+  );
+  const dijitalAdisyon = useDijitalAdisyon({
+    slug,
+    masaId: masa?.id,
+    enabled: dijitalAdisyonBar,
+    yenileSayac: adisyonYenile,
+  });
+
+  useEffect(() => {
+    if (adisyonDeepLink && dijitalAdisyonBar) setAdisyonCekmece(true);
+  }, [adisyonDeepLink, dijitalAdisyonBar]);
+
   function kalemAnahtar(k: Pick<SiparisKalemi, "urunId" | "secenekIds" | "secenekOzet">) {
     const ids = (k.secenekIds ?? []).slice().sort().join(",");
     return `${k.urunId}::${ids || (k.secenekOzet ?? "")}`;
@@ -321,6 +348,7 @@ export default function MusteriMenuClient({
       }
       setSepet([]);
       setOnayAcik(false);
+      setAdisyonYenile((n) => n + 1);
       setMesaj(
         dil === "en"
           ? "Order received — kitchen and waiter notified."
@@ -403,11 +431,13 @@ export default function MusteriMenuClient({
   const kapakModu = Boolean(kapakUrl);
   const kafeAdi = menu.kafeAdi;
   const guvenlikAktif = Boolean(menu.masaGuvenlikAktif);
+  const adisyonEtiket = menu.adisyonMusteriEtiket?.trim() || "QR Menü";
   const siparisModu =
     siparisIstegi && Boolean(menu.siparisAcik) && (!guvenlikAktif || oturumSiparisAcik);
   const sepetToplam = sepet.reduce((a, k) => a + k.fiyat * k.adet, 0);
   const sepetAdetToplam = sepet.reduce((a, k) => a + k.adet, 0);
   const sepetAcik = siparisModu && sepet.length > 0;
+  const altCubukBosluk = dijitalAdisyonBar || sepetAcik;
 
   async function menuPaylas() {
     const url = typeof window !== "undefined" ? window.location.href : "";
@@ -429,7 +459,7 @@ export default function MusteriMenuClient({
 
   return (
     <div
-      className="min-h-full px-4 pb-8"
+      className={`min-h-full px-4 ${dijitalAdisyonBar ? "pb-28" : "pb-8"}`}
       dir={dilRtlMi(dil) ? "rtl" : "ltr"}
       style={{
         background: tema.zeminRengi,
@@ -998,8 +1028,8 @@ export default function MusteriMenuClient({
             ))}
         </ul>
 
-        {siparisModu && masa ? (
-          <div className="mt-6 space-y-2">
+        {siparisModu && masa && !guvenlikAktif ? (
+          <div className="mt-6">
             <button
               type="button"
               onClick={() => setHesapAcik(true)}
@@ -1008,55 +1038,6 @@ export default function MusteriMenuClient({
             >
               {uiMetin("hesapGor", dil)}
             </button>
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                disabled={cagriGonderiliyor}
-                onClick={() => cagriGonder("garson")}
-                className="rounded-full border px-3 py-2.5 text-sm font-semibold disabled:opacity-60"
-                style={{ borderColor: tema.anaRenk + "66", color: tema.anaRenk }}
-              >
-                {uiMetin("garson", dil)}
-              </button>
-              <button
-                type="button"
-                disabled={cagriGonderiliyor}
-                onClick={() => cagriGonder("hesap")}
-                className="rounded-full border px-3 py-2.5 text-sm font-semibold disabled:opacity-60"
-                style={{ borderColor: tema.anaRenk + "66", color: tema.anaRenk }}
-              >
-                {uiMetin("hesap", dil)}
-              </button>
-            </div>
-            <div className="grid grid-cols-3 gap-1.5">
-              <button
-                type="button"
-                disabled={cagriGonderiliyor}
-                onClick={() => cagriGonder("su")}
-                className="rounded-full border px-2 py-2 text-xs font-semibold disabled:opacity-60"
-                style={{ borderColor: tema.anaRenk + "44", color: tema.anaRenk }}
-              >
-                💧 {uiMetin("suIste", dil)}
-              </button>
-              <button
-                type="button"
-                disabled={cagriGonderiliyor}
-                onClick={() => cagriGonder("pecete")}
-                className="rounded-full border px-2 py-2 text-xs font-semibold disabled:opacity-60"
-                style={{ borderColor: tema.anaRenk + "44", color: tema.anaRenk }}
-              >
-                🧻 {uiMetin("peceteIste", dil)}
-              </button>
-              <button
-                type="button"
-                disabled={cagriGonderiliyor}
-                onClick={() => cagriGonder("ek-malzeme")}
-                className="rounded-full border px-2 py-2 text-xs font-semibold disabled:opacity-60"
-                style={{ borderColor: tema.anaRenk + "44", color: tema.anaRenk }}
-              >
-                🍽️ {uiMetin("ekMalzeme", dil)}
-              </button>
-            </div>
           </div>
         ) : null}
 
@@ -1133,7 +1114,66 @@ export default function MusteriMenuClient({
         />
       ) : null}
 
-      {hesapAcik && masa ? (
+      {dijitalAdisyonBar && masa ? (
+        <>
+          <DijitalAdisyonCubugu
+            turSayisi={dijitalAdisyon.veri?.turler.length ?? 0}
+            toplam={dijitalAdisyon.veri?.kalanToplam ?? 0}
+            onAc={() => setAdisyonCekmece(true)}
+            anaRenk={tema.anaRenk}
+            etiket={adisyonEtiket}
+            altSatir={
+              sepet.length > 0
+                ? `Sepette ${sepetAdetToplam} ürün — onaylayınca adisyona düşer`
+                : undefined
+            }
+          />
+          <MusteriAdisyonCekmece
+            acik={adisyonCekmece}
+            onKapat={() => setAdisyonCekmece(false)}
+            slug={slug}
+            masaId={masa.id}
+            masaAd={masaEtiket(masa.ad, dil)}
+            anaRenk={tema.anaRenk}
+            vurguRengi={tema.vurguRengi}
+            dil={dil}
+            veri={dijitalAdisyon.veri}
+            hata={dijitalAdisyon.hata}
+            cihazId={dijitalAdisyon.cihazId}
+            onYenile={dijitalAdisyon.yukle}
+            onOdendi={(toplam) => {
+              setAdisyonYenile((n) => n + 1);
+              setMesaj(`Ödeme alındı · ${formatTl(toplam)}`);
+            }}
+            etiket={adisyonEtiket}
+            onHesapIste={() => void cagriGonder("hesap")}
+            ustEk={
+              <div className="mb-4 grid grid-cols-3 gap-1.5">
+                <MiniCagri
+                  disabled={cagriGonderiliyor}
+                  onClick={() => cagriGonder("garson")}
+                  label={uiMetin("garson", dil)}
+                  tema={tema.anaRenk}
+                />
+                <MiniCagri
+                  disabled={cagriGonderiliyor}
+                  onClick={() => cagriGonder("su")}
+                  label={uiMetin("suIste", dil)}
+                  tema={tema.anaRenk}
+                />
+                <MiniCagri
+                  disabled={cagriGonderiliyor}
+                  onClick={() => cagriGonder("pecete")}
+                  label={uiMetin("peceteIste", dil)}
+                  tema={tema.anaRenk}
+                />
+              </div>
+            }
+          />
+        </>
+      ) : null}
+
+      {hesapAcik && masa && !guvenlikAktif ? (
         <HesapOdemeModal
           slug={slug}
           masaId={masa.id}
@@ -1143,15 +1183,7 @@ export default function MusteriMenuClient({
           kose={tema.kose}
           dil={dil}
           onKapat={() => setHesapAcik(false)}
-          onOdendi={(toplam) => {
-            setMesaj(
-              dil === "en"
-                ? `Paid ${formatTl(toplam)} — thank you!`
-                : dil === "tr"
-                  ? `Ödeme alındı · ${formatTl(toplam)}`
-                  : uiMetin("odemeBasarili", dil),
-            );
-          }}
+          onOdendi={(toplam) => setMesaj(`Ödeme alındı · ${formatTl(toplam)}`)}
           onHesapIste={() => {
             setHesapAcik(false);
             void cagriGonder("hesap");
@@ -1159,5 +1191,29 @@ export default function MusteriMenuClient({
         />
       ) : null}
     </div>
+  );
+}
+
+function MiniCagri({
+  disabled,
+  onClick,
+  label,
+  tema,
+}: {
+  disabled: boolean;
+  onClick: () => void;
+  label: string;
+  tema: string;
+}) {
+  return (
+    <button
+      type="button"
+      disabled={disabled}
+      onClick={() => void onClick()}
+      className="rounded-full border px-2 py-2 text-[11px] font-semibold disabled:opacity-60"
+      style={{ borderColor: tema + "44", color: tema }}
+    >
+      {label}
+    </button>
   );
 }

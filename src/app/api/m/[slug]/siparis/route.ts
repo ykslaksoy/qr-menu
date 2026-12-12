@@ -7,12 +7,14 @@ import {
 import { canliYayin } from "@/lib/canli-bus";
 import { GARSON_DURUMLAR, MUTFAK_DURUMLAR, siparisApiModu } from "@/lib/mod";
 import { siparisKabulEdilirMi } from "@/lib/plan-kilit";
+import { dijitalAdisyonAktifMi } from "@/lib/dijital-adisyon";
 import {
   masaCihazBagla,
   masaCihazKontrol,
   masaGuvenlikAl,
   masaHesapIste,
   masaIlkSiparisIsaretle,
+  masaOturumKimligiAl,
   masaSiparisVerilebilirMi,
 } from "@/lib/masa-oturum";
 import {
@@ -105,6 +107,7 @@ export async function POST(req: Request, { params }: Params) {
       return NextResponse.json({ hata: "Geçersiz serbest kalem" }, { status: 400 });
     }
     try {
+      const dijital = dijitalAdisyonAktifMi(mevcut.isletme);
       const kayit = await isletmeAtomikGuncelle(slug, (isletme) =>
         adisyonaSerbestKalemEkle(
           isletme,
@@ -112,8 +115,12 @@ export async function POST(req: Request, { params }: Params) {
           body.serbestKalem!.ad,
           body.serbestKalem!.fiyat,
           body.serbestKalem!.adet || 1,
-          body.siparisId,
-          { not: body.serbestKalem!.not, istasyon: body.serbestKalem!.istasyon },
+          dijital ? undefined : body.siparisId,
+          {
+            not: body.serbestKalem!.not,
+            istasyon: body.serbestKalem!.istasyon,
+            ayriTur: dijital,
+          },
         ),
       );
       if (!kayit) return NextResponse.json({ hata: "İşletme bulunamadı" }, { status: 404 });
@@ -179,9 +186,19 @@ export async function POST(req: Request, { params }: Params) {
         guncel = masaCihazBagla(guncel, body.masaId, body.cihazId);
         guncel = masaIlkSiparisIsaretle(guncel, body.masaId, body.cihazId);
       }
-      return adisyonaKalemEkle(guncel, body.masaId, kalemler, body.siparisId, {
-        kaynakCihazId: body.cihazId,
-      });
+      const dijital = dijitalAdisyonAktifMi(guncel);
+      const oturumKimligi = masaOturumKimligiAl(guncel, body.masaId);
+      return adisyonaKalemEkle(
+        guncel,
+        body.masaId,
+        kalemler,
+        dijital ? undefined : body.siparisId,
+        {
+          kaynakCihazId: body.cihazId,
+          masaOturumKimligi: oturumKimligi,
+          ayriTur: dijital,
+        },
+      );
     });
     if (!kayit) return NextResponse.json({ hata: "İşletme bulunamadı" }, { status: 404 });
     const acik = masaAcikAdisyon(kayit.isletme, body.masaId);

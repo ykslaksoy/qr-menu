@@ -6,7 +6,10 @@ import {
   VARSAYILAN_BEKLEYEN_DK,
   VARSAYILAN_HAREKETSIZLIK_SAAT,
   VARSAYILAN_ILK_SIPARIS_DK,
+  ADISYON_ETIKET_ONAYLI,
   masaGuvenlikAl,
+  musteriAdisyonEtiketi,
+  type AdisyonEtiketPreset,
   type GuvenlikModu,
 } from "@/lib/masa-oturum-client";
 
@@ -125,6 +128,46 @@ export function PanelMasaGuvenlikAyarlari({ isletme, onKaydet }: Props) {
             </label>
           </div>
         ) : null}
+
+        <fieldset className="mt-2 space-y-2 rounded-xl border border-line bg-black/[0.02] p-3">
+          <legend className="px-1 text-sm font-semibold">Müşteri etiketi (alt çubuk / çekmece)</legend>
+          <p className="text-xs text-muted">
+            Menü ile aynı ekrandaki canlı hesap özeti. Önizleme:{" "}
+            <strong>{musteriAdisyonEtiketi(g)}</strong>
+          </p>
+          {(["qr_menu", "adisyon", "hesabim", "siparislerim"] as const).map((key) => (
+            <label key={key} className="flex cursor-pointer items-center gap-2 text-sm">
+              <input
+                type="radio"
+                name="adisyonEtiket"
+                checked={(g.adisyonEtiketPreset ?? "qr_menu") === key}
+                onChange={() => patch({ adisyonEtiketPreset: key, adisyonEtiketOzel: undefined })}
+              />
+              {ADISYON_ETIKET_ONAYLI[key]}
+            </label>
+          ))}
+          <label className="flex cursor-pointer items-center gap-2 text-sm">
+            <input
+              type="radio"
+              name="adisyonEtiket"
+              checked={g.adisyonEtiketPreset === "ozel"}
+              onChange={() => patch({ adisyonEtiketPreset: "ozel" as AdisyonEtiketPreset })}
+            />
+            Özel metin
+          </label>
+          {g.adisyonEtiketPreset === "ozel" ? (
+            <input
+              type="text"
+              maxLength={20}
+              placeholder="Örn. Menüm"
+              className="w-full rounded-lg border border-line px-3 py-2 text-sm"
+              value={g.adisyonEtiketOzel ?? ""}
+              onChange={(e) =>
+                patch({ adisyonEtiketOzel: e.target.value.slice(0, 20), adisyonEtiketPreset: "ozel" })
+              }
+            />
+          ) : null}
+        </fieldset>
 
         <div className="grid gap-3 sm:grid-cols-3">
           <label className="text-xs">
