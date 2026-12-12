@@ -169,6 +169,7 @@ async function main() {
   const adminSifre = "admin1234";
 
   const garsonEmail = "garson@demo.sofra.app";
+  const garson2Email = "garson2@demo.sofra.app";
   const mutfakEmail = "mutfak@demo.sofra.app";
   const personelSifre = "demo1234";
 
@@ -200,7 +201,20 @@ async function main() {
     data: { menuSlug: "cafe-ada" },
   });
 
-  const isletmeVeri = havannaDemoMenusu(menu(kafeAdi, slug, 0));
+  const isletmeVeri = {
+    ...havannaDemoMenusu(menu(kafeAdi, slug, 0)),
+    masaGuvenlik: {
+      aktif: true,
+      guvenlikModu: "garson_onay" as const,
+      bekleyenSuresiDk: 5,
+      hareketsizlikSaat: 2,
+      ilkSiparisDk: 30,
+      masaEkraniAktif: true,
+      donenQrOnayAtla: false,
+      masalar: {},
+      taramaLog: [],
+    },
+  };
   const subeUser = await prisma.user.create({
     data: {
       email,
@@ -243,6 +257,16 @@ async function main() {
   const garson = await prisma.user.create({
     data: {
       email: garsonEmail,
+      passwordHash: await bcrypt.hash(personelSifre, 10),
+      uyelikler: {
+        create: { isletmeId, rol: "GARSON" },
+      },
+    },
+  });
+
+  await prisma.user.create({
+    data: {
+      email: garson2Email,
       passwordHash: await bcrypt.hash(personelSifre, 10),
       uyelikler: {
         create: { isletmeId, rol: "GARSON" },

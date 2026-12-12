@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useIsletme } from "@/lib/useIsletme";
 import { idUret } from "@/lib/store";
 import { menuQrUrl, qrDataUrl, qrIndir } from "@/lib/qr";
+import { MasaDurumHaritasi } from "@/components/MasaDurumHaritasi";
 
 export default function PanelMasalarPage() {
   const { isletme, kaydet } = useIsletme();
@@ -61,6 +62,12 @@ export default function PanelMasalarPage() {
           bölümünden indirilir.
         </p>
       </div>
+
+      <section className="rounded-2xl border border-line bg-card p-5">
+        <h2 className="font-semibold">Canlı masa haritası</h2>
+        <p className="mt-1 text-sm text-muted">Oturum, sipariş ve hesap durumları — uzun bekleyen masalar kırmızı.</p>
+        <MasaDurumHaritasi isletme={isletme} className="mt-4" href={() => "#"} />
+      </section>
 
       <form onSubmit={masaEkle} className="flex gap-2">
         <input

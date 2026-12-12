@@ -27,7 +27,7 @@ import { usePersonelCanli } from "@/lib/use-personel-canli";
 const FILTRELER: { id: KdsFiltre; ad: string }[] = [
   { id: "tumu", ad: "Tümü" },
   { id: "yeni", ad: "Yeni" },
-  { id: "mutfak", ad: "Mutfakta" },
+  { id: "mutfak", ad: "Hazırlanıyor" },
   { id: "hazir", ad: "Hazır" },
   { id: "geciken", ad: "Geciken" },
 ];
@@ -48,6 +48,7 @@ export default function MutfakPage() {
   const [simdi, setSimdi] = useState(() => Date.now());
   const [islemId, setIslemId] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+  const [masaGruplu, setMasaGruplu] = useState(false);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const yukle = useCallback(async () => {
@@ -74,7 +75,7 @@ export default function MutfakPage() {
   useEffect(() => {
     if (!isletme) return;
     yukle();
-    const t = setInterval(yukle, 8000);
+    const t = setInterval(yukle, 4000);
     return () => clearInterval(t);
   }, [isletme, yukle]);
 
@@ -143,6 +144,20 @@ export default function MutfakPage() {
   const mutfakListe = filtreli.filter((s) => s.durum === "mutfak");
   const hazirListe = filtreli.filter((s) => s.durum === "hazir");
 
+  const masaGruplari = (() => {
+    const map = new Map<string, Siparis[]>();
+    for (const s of filtreli) {
+      const liste = map.get(s.masaId) ?? [];
+      liste.push(s);
+      map.set(s.masaId, liste);
+    }
+    return [...map.entries()].sort((a, b) => {
+      const ta = Math.min(...a[1].map((x) => x.olusturulma));
+      const tb = Math.min(...b[1].map((x) => x.olusturulma));
+      return ta - tb;
+    });
+  })();
+
   return (
     <div className="min-h-full bg-stone-950 text-stone-100">
       <ImpersonationBanner />
@@ -159,7 +174,7 @@ export default function MutfakPage() {
       <main className="mx-auto max-w-6xl space-y-5 px-4 py-5">
         <section className="grid grid-cols-2 gap-2 sm:grid-cols-5">
           <OzetKart etiket="Yeni" deger={String(ozet.yeni)} vurgu={ozet.yeni > 0} renk="amber" />
-          <OzetKart etiket="Mutfakta" deger={String(ozet.mutfak)} />
+          <OzetKart etiket="Hazırlanıyor" deger={String(ozet.mutfak)} />
           <OzetKart etiket="Hazır" deger={String(ozet.hazir)} renk="emerald" />
           <OzetKart etiket="Geciken" deger={String(ozet.geciken)} vurgu={ozet.geciken > 0} renk="rose" />
           <OzetKart etiket="Bekleyen kalem" deger={String(ozet.kalem)} />
@@ -172,6 +187,15 @@ export default function MutfakPage() {
               Eski ticket üstte. Yaşlananlar turuncu / kırmızı. Al → Hazır → garson servis eder.
             </p>
           </div>
+          <label className="flex cursor-pointer items-center gap-2 text-xs font-semibold text-stone-300">
+            <input
+              type="checkbox"
+              checked={masaGruplu}
+              onChange={(e) => setMasaGruplu(e.target.checked)}
+              className="h-4 w-4 rounded border-stone-600"
+            />
+            Masa gruplu
+          </label>
           <label className="relative min-w-[10rem] flex-1 sm:max-w-xs">
             <span className="sr-only">Masa ara</span>
             <input
@@ -239,6 +263,35 @@ export default function MutfakPage() {
           <p className="rounded-2xl border border-dashed border-stone-700 px-4 py-12 text-center text-sm text-stone-400">
             Bu filtrede ticket yok.
           </p>
+        ) : masaGruplu ? (
+          <ul className="space-y-4">
+            {masaGruplari.map(([masaId, liste]) => {
+              const masaAd = liste[0]?.masaAd ?? masaId;
+              const enEski = Math.min(...liste.map((s) => s.olusturulma));
+              return (
+                <li key={masaId} className="rounded-2xl border border-stone-700 bg-stone-900/80 p-4">
+                  <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
+                    <h3 className="text-lg font-bold">{masaAd}</h3>
+                    <span className="text-xs text-stone-400">
+                      {liste.length} ticket · {dakikaOnce(enEski, simdi)}
+                    </span>
+                  </div>
+                  <ul className="space-y-3">
+                    {liste.map((s) => (
+                      <KdsKart
+                        key={s.id}
+                        siparis={s}
+                        isletme={isletme}
+                        simdi={simdi}
+                        busy={islemId === s.id}
+                        onDurum={durumGuncelle}
+                      />
+                    ))}
+                  </ul>
+                </li>
+              );
+            })}
+          </ul>
         ) : (
           <div className="grid gap-4 lg:grid-cols-3">
             <KdsSutun
@@ -251,7 +304,7 @@ export default function MutfakPage() {
               onDurum={durumGuncelle}
             />
             <KdsSutun
-              baslik="Mutfakta"
+              baslik="Hazırlanıyor"
               renk="orange"
               liste={mutfakListe}
               isletme={isletme}

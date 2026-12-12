@@ -16,6 +16,8 @@ export type MenuUrun = {
   alerjenler?: string[] | null;
   kalori?: number | null;
   secenekli?: boolean;
+  gununHediyesi?: boolean;
+  anlikKampanya?: boolean;
 };
 
 type TemaVarsayilan = {
@@ -202,6 +204,16 @@ export function MenuUrunKarti({
         >
           {urun.ad}
         </button>
+        {urun.anlikKampanya ? (
+          <span className="shrink-0 rounded-full bg-emerald-200 px-2 py-0.5 text-[10px] font-bold uppercase text-emerald-950">
+            Kampanya
+          </span>
+        ) : null}
+        {urun.gununHediyesi ? (
+          <span className="shrink-0 rounded-full bg-amber-200 px-2 py-0.5 text-[10px] font-bold uppercase text-amber-950">
+            Günün hediyesi
+          </span>
+        ) : null}
         <span
           className="shrink-0 pt-0.5 text-[15px] font-semibold tabular-nums"
           style={{ color: tukendi ? undefined : tema.vurguRengi }}

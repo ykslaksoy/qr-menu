@@ -4,6 +4,17 @@ export type CanliOlay =
   | { tur: "siparis"; masaAd?: string; durum?: string; ts: number }
   | { tur: "cagri"; masaAd?: string; ts: number }
   | { tur: "hazir"; masaAd?: string; ts: number }
+  | { tur: "masa_talep"; masaAd?: string; ts: number }
+  | { tur: "adisyon_itiraz"; masaAd?: string; ts: number }
+  | { tur: "menu_guncelle"; ts: number }
+  | {
+      tur: "kampanya_basla";
+      kampanyaId: string;
+      ad: string;
+      mesaj?: string;
+      ts: number;
+    }
+  | { tur: "kampanya_bitir"; kampanyaId?: string; ts: number }
   | { tur: "ping"; ts: number };
 
 type Dinleyici = (olay: CanliOlay) => void;
