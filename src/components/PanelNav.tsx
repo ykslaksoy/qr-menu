@@ -18,6 +18,7 @@ const yoneticiLinkler: {
   { href: "/panel/dokumanlar", label: "Dökümanlar" },
   { href: "/panel/ayarlar", label: "Ayarlar" },
   { href: "/panel/masalar", label: "Masalar / QR" },
+  { href: "/panel/salon-plani", label: "Salon planı" },
   { href: "/panel/stok", label: "Stok", ozellik: "stok" },
   { href: "/panel/rapor", label: "Raporlar", ozellik: "analitik" },
   { href: "/panel/sadakat", label: "Sadakat" },

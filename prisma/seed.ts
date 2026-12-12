@@ -2,6 +2,7 @@ import { PrismaClient } from "@prisma/client";
 import bcrypt from "bcryptjs";
 import { ornekSiparislerEkle } from "../src/lib/admin-server";
 import { hazirMenuIlgiliUrunlerle } from "../src/lib/hazir-menu";
+import { demoKadikoySalonUygula } from "../src/lib/salon-plani";
 import { idUret, ornekIsletme, type Isletme, type Siparis } from "../src/lib/store";
 import { uruneSecenekleriIsle } from "../src/lib/urun-secenekleri";
 
@@ -201,7 +202,7 @@ async function main() {
     data: { menuSlug: "cafe-ada" },
   });
 
-  const isletmeVeri = {
+  const isletmeVeri = demoKadikoySalonUygula({
     ...havannaDemoMenusu(menu(kafeAdi, slug, 0)),
     masaGuvenlik: {
       aktif: true,
@@ -214,7 +215,7 @@ async function main() {
       masalar: {},
       taramaLog: [],
     },
-  };
+  });
   const subeUser = await prisma.user.create({
     data: {
       email,

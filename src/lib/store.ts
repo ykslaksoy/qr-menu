@@ -84,6 +84,8 @@ export type Masa = {
   id: string;
   ad: string;
   sira: number;
+  /** Salon planı yerleşimi */
+  salon?: import("@/lib/salon-plani").MasaSalonYerlesim;
 };
 
 export type TemaAyar = {
@@ -267,6 +269,7 @@ export type Isletme = {
   anlikKampanya?: import("@/lib/anlik-kampanya").AnlikKampanya;
   pushAboneler?: import("@/lib/anlik-kampanya").PushAbone[];
   kampanyaPushGunluk?: import("@/lib/anlik-kampanya").KampanyaPushGunluk;
+  salonPlani?: import("@/lib/salon-plani").SalonPlaniAyar;
 };
 
 const STORAGE_KEY = "sofra-isletme-v2";
