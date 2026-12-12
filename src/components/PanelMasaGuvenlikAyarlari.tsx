@@ -6,11 +6,16 @@ import {
   VARSAYILAN_BEKLEYEN_DK,
   VARSAYILAN_HAREKETSIZLIK_SAAT,
   VARSAYILAN_ILK_SIPARIS_DK,
+  VARSAYILAN_MASA_UZUN_BEKLEME_DK,
+  VARSAYILAN_CAGRI_DAKIKA_LIMIT,
+  VARSAYILAN_MUSTERI_CAGRI_BUTONLARI,
   ADISYON_ETIKET_ONAYLI,
   masaGuvenlikAl,
   musteriAdisyonEtiketi,
   type AdisyonEtiketPreset,
   type GuvenlikModu,
+  type KdsIstasyonAtama,
+  type MusteriCagriButonId,
 } from "@/lib/masa-oturum-client";
 
 type Props = {
@@ -130,6 +135,77 @@ export function PanelMasaGuvenlikAyarlari({ isletme, onKaydet }: Props) {
         ) : null}
 
         <fieldset className="mt-2 space-y-2 rounded-xl border border-line bg-black/[0.02] p-3">
+          <legend className="px-1 text-sm font-semibold">KDS istasyon (kategori)</legend>
+          <p className="text-xs text-muted">Mutfak ekranında ürünlerin hangi istasyona düşeceği.</p>
+          <ul className="max-h-48 space-y-2 overflow-y-auto text-sm">
+            {isletme.kategoriler
+              .slice()
+              .sort((a, b) => a.sira - b.sira)
+              .map((kat) => (
+                <li key={kat.id} className="flex flex-wrap items-center justify-between gap-2">
+                  <span>{kat.ad}</span>
+                  <select
+                    className="rounded-lg border border-line px-2 py-1 text-xs"
+                    value={g.kdsKategoriIstasyon?.[kat.id] ?? ""}
+                    onChange={(e) => {
+                      const v = e.target.value as KdsIstasyonAtama | "";
+                      const mevcut = { ...g.kdsKategoriIstasyon };
+                      if (!v) delete mevcut[kat.id];
+                      else mevcut[kat.id] = v;
+                      patch({
+                        kdsKategoriIstasyon: Object.keys(mevcut).length ? mevcut : undefined,
+                      });
+                    }}
+                  >
+                    <option value="">Otomatik (kategori adı)</option>
+                    <option value="mutfak">Mutfak</option>
+                    <option value="bar">Bar</option>
+                    <option value="tatli">Tatlı</option>
+                  </select>
+                </li>
+              ))}
+          </ul>
+        </fieldset>
+
+        <fieldset className="mt-2 space-y-2 rounded-xl border border-line bg-black/[0.02] p-3">
+          <legend className="px-1 text-sm font-semibold">Müşteri çağrı tuşları</legend>
+          <p className="text-xs text-muted">Adisyon çekmecesinde görünen kısayollar.</p>
+          {(
+            [
+              ["su", "Su"],
+              ["pecete", "Peçete"],
+              ["garson", "Garson gelsin"],
+              ["hesap", "Hesap"],
+              ["ek-malzeme", "Ek malzeme"],
+            ] as const
+          ).map(([id, ad]) => {
+            const liste = g.musteriCagriButonlari ?? [...VARSAYILAN_MUSTERI_CAGRI_BUTONLARI];
+            const secili = liste.includes(id as MusteriCagriButonId);
+            return (
+              <label key={id} className="flex cursor-pointer items-center gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  checked={secili}
+                  onChange={(e) => {
+                    let sonraki = [...liste];
+                    if (e.target.checked) {
+                      if (!sonraki.includes(id)) sonraki.push(id);
+                    } else {
+                      sonraki = sonraki.filter((x) => x !== id);
+                    }
+                    patch({
+                      musteriCagriButonlari:
+                        sonraki.length > 0 ? sonraki : [...VARSAYILAN_MUSTERI_CAGRI_BUTONLARI],
+                    });
+                  }}
+                />
+                {ad}
+              </label>
+            );
+          })}
+        </fieldset>
+
+        <fieldset className="mt-2 space-y-2 rounded-xl border border-line bg-black/[0.02] p-3">
           <legend className="px-1 text-sm font-semibold">Garson hızlı ürünler (çay evi)</legend>
           <p className="text-xs text-muted">/g masa ekranında tek dokunuşla servis — en fazla 8 ürün.</p>
           <div className="max-h-40 space-y-1 overflow-y-auto text-sm">
@@ -200,7 +276,34 @@ export function PanelMasaGuvenlikAyarlari({ isletme, onKaydet }: Props) {
           ) : null}
         </fieldset>
 
-        <div className="grid gap-3 sm:grid-cols-3">
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <label className="text-xs">
+            Uzun bekleme haritası (dk)
+            <input
+              type="number"
+              min={5}
+              className="mt-1 w-full rounded-lg border border-line px-2 py-1.5 text-sm"
+              value={g.masaUzunBeklemeDk ?? VARSAYILAN_MASA_UZUN_BEKLEME_DK}
+              onChange={(e) =>
+                patch({
+                  masaUzunBeklemeDk: Number(e.target.value) || VARSAYILAN_MASA_UZUN_BEKLEME_DK,
+                })
+              }
+            />
+          </label>
+          <label className="text-xs">
+            Çağrı limiti / dk / cihaz
+            <input
+              type="number"
+              min={1}
+              max={10}
+              className="mt-1 w-full rounded-lg border border-line px-2 py-1.5 text-sm"
+              value={g.cagriDakikaLimit ?? VARSAYILAN_CAGRI_DAKIKA_LIMIT}
+              onChange={(e) =>
+                patch({ cagriDakikaLimit: Number(e.target.value) || VARSAYILAN_CAGRI_DAKIKA_LIMIT })
+              }
+            />
+          </label>
           <label className="text-xs">
             Bekleyen talep (dk)
             <input

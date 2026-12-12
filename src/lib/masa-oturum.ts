@@ -650,6 +650,94 @@ export function masaOturumBakim(isletme: Isletme): Isletme {
   return guncel;
 }
 
+/** Müşteri çağrısı — cihaz başına dakika limiti. */
+export function masaCagriRateLimit(
+  isletme: Isletme,
+  cihazId: string,
+  simdi = Date.now(),
+): boolean {
+  const limit = masaGuvenlikAl(isletme).cagriDakikaLimit ?? 2;
+  const bas = simdi - 60_000;
+  const sayi = isletme.siparisler.filter(
+    (s) =>
+      (s.tur === "garson" || s.tur === "hesap") &&
+      s.kaynakCihazId === cihazId &&
+      s.olusturulma >= bas &&
+      !["iptal", "odendi"].includes(s.durum),
+  ).length;
+  return sayi < limit;
+}
+
+const AKTIF_SIPARIS_DURUMLARI = new Set(["yeni", "mutfak", "hazir", "servis"]);
+
+function aktifSiparisTasi(
+  isletme: Isletme,
+  kaynakMasaId: string,
+  hedefMasaId: string,
+  hedefAd: string,
+): Isletme {
+  return {
+    ...isletme,
+    siparisler: isletme.siparisler.map((s) => {
+      if (s.masaId !== kaynakMasaId || ["iptal", "odendi"].includes(s.durum)) return s;
+      const cagri = s.tur === "garson" || s.tur === "hesap";
+      const siparis = !s.tur || s.tur === "siparis";
+      if (!cagri && !siparis) return s;
+      if (siparis && !AKTIF_SIPARIS_DURUMLARI.has(s.durum)) return s;
+      return { ...s, masaId: hedefMasaId, masaAd: hedefAd };
+    }),
+  };
+}
+
+/** Masa oturumu + tüm aktif siparişleri kaynak → hedef taşır. */
+export function masaOturumVeSiparisTasi(
+  isletme: Isletme,
+  kaynakMasaId: string,
+  hedefMasaId: string,
+): { isletme: Isletme; hata?: string } {
+  if (kaynakMasaId === hedefMasaId) return { isletme };
+  const hedefMasa = isletme.masalar.find((m) => m.id === hedefMasaId);
+  if (!hedefMasa) return { isletme, hata: "Hedef masa bulunamadı" };
+
+  let g = aktifSiparisTasi(isletme, kaynakMasaId, hedefMasaId, hedefMasa.ad);
+  const guv = masaGuvenlikAl(g);
+  if (!guv.aktif) return { isletme: g };
+
+  const kaynak = bekleyenTemizle(masaKayit(g, kaynakMasaId));
+  if (kaynak.durum === "kapali" && kaynak.bekleyenTalepler.length === 0) {
+    return { isletme: g };
+  }
+
+  const hedef = bekleyenTemizle(masaKayit(g, hedefMasaId));
+  if (hedef.durum === "kapali" || hedef.durum === "bekleyen_siparis") {
+    g = guncelleMasa(g, hedefMasaId, { ...kaynak });
+  } else {
+    const birlesik: MasaOturumKayit = {
+      ...hedef,
+      cihazlar: { ...hedef.cihazlar, ...kaynak.cihazlar },
+      bekleyenTalepler: [...hedef.bekleyenTalepler, ...kaynak.bekleyenTalepler],
+      sonAktiviteIso: simdiIso(),
+    };
+    g = guncelleMasa(g, hedefMasaId, birlesik);
+  }
+  g = masaOturumKapat(g, kaynakMasaId);
+  return { isletme: g };
+}
+
+/** İki masanın oturumunu ve aktif siparişlerini hedef masada birleştirir (kaynak boşalır). */
+export function masaOturumBirlestir(
+  isletme: Isletme,
+  kaynakMasaId: string,
+  hedefMasaId: string,
+): { isletme: Isletme; hata?: string } {
+  if (kaynakMasaId === hedefMasaId) return { isletme, hata: "Aynı masa" };
+  const hedefMasa = isletme.masalar.find((m) => m.id === hedefMasaId);
+  if (!hedefMasa) return { isletme, hata: "Hedef masa bulunamadı" };
+
+  const tasi = masaOturumVeSiparisTasi(isletme, kaynakMasaId, hedefMasaId);
+  return tasi;
+}
+
 export function garsonBekleyenTalepler(isletme: Isletme) {
   const g = masaGuvenlikAl(isletme);
   const liste: {

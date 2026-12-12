@@ -32,6 +32,7 @@ type Props = {
   onKapat: () => void;
   onOdendi: (toplam: number) => void;
   onHesapIste?: () => void;
+  sadakatTelefon?: string | null;
 };
 
 const BAHSIS_ORANLARI = [0, 5, 10, 15] as const;
@@ -47,6 +48,7 @@ export function HesapOdemeModal({
   onKapat,
   onOdendi,
   onHesapIste,
+  sadakatTelefon,
 }: Props) {
   const [veri, setVeri] = useState<HesapVeri | null>(null);
   const [yukleniyor, setYukleniyor] = useState(true);
@@ -94,7 +96,11 @@ export function HesapOdemeModal({
       const yanit = await fetch(`/api/m/${slug}/hesap`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ masaId, bahsis }),
+        body: JSON.stringify({
+          masaId,
+          bahsis,
+          sadakatTelefon: sadakatTelefon || undefined,
+        }),
       });
       const json = (await yanit.json()) as {
         hata?: string;

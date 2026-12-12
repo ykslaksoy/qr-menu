@@ -2,8 +2,15 @@ import { NextResponse } from "next/server";
 import { isletmeSlugIleGetir } from "@/lib/auth-server";
 import { menuPlanBilgi } from "@/lib/plan-kilit";
 import { varsayilanParaBirimiAyarlari } from "@/lib/para-birimi";
-import { masaGuvenlikAl, musteriAdisyonEtiketi } from "@/lib/masa-oturum";
+import { masaGuvenlikAl, musteriAdisyonEtiketi, musteriCagriButonlariAl } from "@/lib/masa-oturum";
 import { kvkkBirlestir } from "@/lib/kvkk-sablonlari";
+import {
+  aktifAnlikKampanya,
+  anlikKampanyaBakim,
+  musteriKampanyaPayload,
+} from "@/lib/anlik-kampanya";
+import { gununHediyeleriAktif, sadakatAl, sadakatGunBakim } from "@/lib/sadakat";
+import { vapidPublicKey, vapidYapilandirildi } from "@/lib/web-push";
 
 type Params = { params: Promise<{ slug: string }> };
 
@@ -13,8 +20,10 @@ export async function GET(_req: Request, { params }: Params) {
   if (!sonuc) {
     return NextResponse.json({ hata: "İşletme bulunamadı" }, { status: 404 });
   }
-  const { isletme } = sonuc;
+  let { isletme } = sonuc;
+  isletme = sadakatGunBakim(anlikKampanyaBakim(isletme));
   const plan = menuPlanBilgi(isletme);
+  const sadakat = sadakatAl(isletme);
   return NextResponse.json({
     slug: isletme.slug,
     kafeAdi: isletme.kafeAdi,
@@ -30,6 +39,7 @@ export async function GET(_req: Request, { params }: Params) {
     siparisAcik: plan.siparisAcik,
     masaGuvenlikAktif: masaGuvenlikAl(isletme).aktif,
     adisyonMusteriEtiket: musteriAdisyonEtiketi(masaGuvenlikAl(isletme)),
+    musteriCagriButonlari: musteriCagriButonlariAl(masaGuvenlikAl(isletme)),
     adetAlti: plan.adetAlti,
     paraBirimi: isletme.paraBirimi ?? varsayilanParaBirimiAyarlari(),
     kvkk: (() => {
@@ -38,5 +48,20 @@ export async function GET(_req: Request, { params }: Params) {
         ? { aydinlatmaMetni: k.aydinlatmaMetni, cerezMetni: k.cerezMetni }
         : null;
     })(),
+    sadakat: sadakat
+      ? {
+          aktif: sadakat.aktif,
+          damgaSayisi: sadakat.damgaSayisi,
+          gununHediyeUrunIds: gununHediyeleriAktif(isletme),
+        }
+      : null,
+    anlikKampanya: (() => {
+      const k = aktifAnlikKampanya(isletme);
+      return k ? musteriKampanyaPayload(k, isletme) : null;
+    })(),
+    push: {
+      yapilandirildi: vapidYapilandirildi(),
+      publicKey: vapidPublicKey(),
+    },
   });
 }

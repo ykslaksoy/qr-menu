@@ -22,6 +22,7 @@ import {
   GarsonAdisyonCekmece,
 } from "@/components/DijitalAdisyonSheet";
 import { GarsonHizliServis } from "@/components/GarsonHizliServis";
+import { GarsonSadakatPanel } from "@/components/GarsonSadakatPanel";
 import { hizliUrunleriCoz } from "@/lib/dijital-adisyon";
 import { masaGuvenlikAl, masaYeniCihazMi, musteriAdisyonEtiketi } from "@/lib/masa-oturum-client";
 import {
@@ -57,6 +58,8 @@ export default function GarsonMasaAdisyonPage() {
   const [islem, setIslem] = useState(false);
   const [seciliKalemler, setSeciliKalemler] = useState<Record<string, boolean>>({});
   const [adisyonCekmece, setAdisyonCekmece] = useState(false);
+  const [sadakatTelefon, setSadakatTelefon] = useState("");
+  const [hedefMasaOturum, setHedefMasaOturum] = useState("");
 
   const masa = isletme?.masalar.find((m) => m.id === masaId);
   const adisyon = adisyonlar.find((s) => s.id === seciliId) ?? adisyonlar[0] ?? null;
@@ -324,13 +327,22 @@ export default function GarsonMasaAdisyonPage() {
   const yeniCihaz =
     adisyon?.kaynakCihazId && masaYeniCihazMi(isletme, masaId, adisyon.kaynakCihazId);
 
-  async function masaOturumIslem(islem: string) {
+  async function masaOturumIslem(islem: string, hedefMasaId?: string) {
     if (!isletme) return;
-    await fetch(`/api/m/${isletme.slug}/masa-oturum`, {
+    const yanit = await fetch(`/api/m/${isletme.slug}/masa-oturum`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ islem, masaId }),
+      body: JSON.stringify({ islem, masaId, hedefMasaId }),
     });
+    if (!yanit.ok) {
+      const veri = (await yanit.json()) as { hata?: string };
+      setHata(veri.hata ?? "İşlem başarısız");
+      return;
+    }
+    if (hedefMasaId && (islem === "masa-tasi" || islem === "masa-birlestir")) {
+      router.push(`/g/masa/${hedefMasaId}`);
+      return;
+    }
     await yukle();
   }
 
@@ -399,6 +411,41 @@ export default function GarsonMasaAdisyonPage() {
                 Yeni cihaz rozeti kaldır
               </button>
             ) : null}
+            <div className="flex w-full flex-wrap items-center gap-2 border-t border-line pt-2">
+              <select
+                value={hedefMasaOturum}
+                onChange={(e) => setHedefMasaOturum(e.target.value)}
+                className="min-w-0 flex-1 rounded-full border border-line px-3 py-1.5 text-xs"
+              >
+                <option value="">Hedef masa (oturum taşı)</option>
+                {isletme.masalar
+                  .filter((m) => m.id !== masaId)
+                  .map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.ad}
+                    </option>
+                  ))}
+              </select>
+              <button
+                type="button"
+                disabled={!hedefMasaOturum}
+                className="rounded-full bg-brand px-3 py-1 text-xs font-semibold text-white disabled:opacity-40"
+                onClick={() => void masaOturumIslem("masa-tasi", hedefMasaOturum)}
+              >
+                Taşı
+              </button>
+              <button
+                type="button"
+                disabled={!hedefMasaOturum}
+                className="rounded-full border border-brand px-3 py-1 text-xs font-semibold text-brand disabled:opacity-40"
+                onClick={() => {
+                  if (!confirm("Kaynak masa birleştirilip boşalacak — emin misiniz?")) return;
+                  void masaOturumIslem("masa-birlestir", hedefMasaOturum);
+                }}
+              >
+                Birleştir
+              </button>
+            </div>
           </div>
         ) : null}
       </header>
@@ -590,14 +637,27 @@ export default function GarsonMasaAdisyonPage() {
         </section>
 
         {adisyon ? (
-          <GarsonPosPaneli
-            adisyon={adisyon}
-            masalar={isletme.masalar}
-            digerAdisyonlar={aktifHepsi.filter((s) => s.id !== adisyon.id)}
-            disabled={islem}
-            seciliKalemler={seciliKalemler}
-            onIslem={posIslem}
-          />
+          <>
+            <GarsonSadakatPanel
+              slug={isletme.slug}
+              isletme={isletme}
+              masaId={masaId}
+              siparisId={adisyon.id}
+              disabled={islem}
+              sadakatTelefon={sadakatTelefon}
+              onTelefonDegisti={setSadakatTelefon}
+              onHediye={() => void yukle()}
+            />
+            <GarsonPosPaneli
+              adisyon={adisyon}
+              masalar={isletme.masalar}
+              digerAdisyonlar={aktifHepsi.filter((s) => s.id !== adisyon.id)}
+              disabled={islem}
+              seciliKalemler={seciliKalemler}
+              onIslem={posIslem}
+              sadakatTelefon={sadakatTelefon}
+            />
+          </>
         ) : null}
       </GarsonAdisyonCekmece>
     </div>
