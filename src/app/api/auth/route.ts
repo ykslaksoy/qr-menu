@@ -244,6 +244,9 @@ export async function PUT(req: Request) {
     abonelik: mevcut.abonelik,
     siparisler: mevcut.siparisler,
     sadakatUyeler: mevcut.sadakatUyeler ?? isletme.sadakatUyeler,
+    pushAboneler: mevcut.pushAboneler ?? isletme.pushAboneler,
+    kampanyaPushGunluk: mevcut.kampanyaPushGunluk ?? isletme.kampanyaPushGunluk,
+    anlikKampanya: mevcut.anlikKampanya ?? isletme.anlikKampanya,
   };
   const planId = efektifPlanId(birlesik);
   const uyumluTema = temaKaydetIzinli(planId, mevcut.tema, isletme.tema);

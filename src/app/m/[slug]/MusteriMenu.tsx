@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useParams, useSearchParams } from "next/navigation";
 import { MenuUrunKarti } from "@/components/MenuUrunKarti";
@@ -45,7 +45,10 @@ import {
   type MenuDil,
 } from "@/lib/menu-dil";
 import { MusteriMasaOturum } from "@/components/MusteriMasaOturum";
+import { MusteriKampanyaPush } from "@/components/MusteriKampanyaPush";
 import { MusteriSadakatModal, sadakatTelefonOku } from "@/components/MusteriSadakatModal";
+import { kampanyaUrunRozetleri } from "@/lib/anlik-kampanya";
+import { useMusteriCanli } from "@/lib/use-musteri-canli";
 import { masaCihazIdAl } from "@/lib/use-masa-cihaz";
 import {
   urunTukendiMi,
@@ -84,6 +87,16 @@ type MenuVeri = {
   paraBirimi?: ParaBirimiAyarlari;
   kvkk?: { aydinlatmaMetni: string; cerezMetni: string } | null;
   sadakat?: { aktif: boolean; damgaSayisi: number; gununHediyeUrunIds: string[] } | null;
+  anlikKampanya?: {
+    id: string;
+    ad: string;
+    alUrunId: string;
+    hediyeUrunId: string;
+    alAdet: number;
+    hediyeAdet: number;
+    alUrunAd: string;
+    hediyeUrunAd: string;
+  } | null;
 };
 
 export type { MenuVeri };
@@ -101,6 +114,7 @@ export default function MusteriMenuClient({
   const searchParams = useSearchParams();
   const slug = params.slug;
   const masaParam = searchParams.get("masa") ?? "1";
+  const kampanyaVurguId = searchParams.get("kampanya");
   const adisyonDeepLink = searchParams.get("adisyon") === "1";
   // /m/demo (no query) still uses default masa "1" for display — enable siparis
   // unless explicitly disabled with ?siparis=0
@@ -130,12 +144,29 @@ export default function MusteriMenuClient({
   const [kvkkModal, setKvkkModal] = useState<"aydinlatma" | "cerez" | null>(null);
   const [oturumSiparisAcik, setOturumSiparisAcik] = useState(true);
   const [sadakatUye, setSadakatUye] = useState(false);
+  const [kampanyaToast, setKampanyaToast] = useState<string | null>(null);
+  const sonKampanyaId = useRef<string | null>(null);
 
   const sadakatAktif = Boolean(menu?.sadakat?.aktif);
   const gununHediyeSet = useMemo(() => {
     const ids = menu?.sadakat?.gununHediyeUrunIds ?? [];
     return new Set(ids);
   }, [menu?.sadakat?.gununHediyeUrunIds]);
+
+  const kampanya = menu?.anlikKampanya ?? null;
+  const kampanyaRozetSet = useMemo(() => {
+    if (!kampanya) return new Set<string>();
+    return kampanyaUrunRozetleri({
+      id: kampanya.id,
+      ad: kampanya.ad,
+      alUrunId: kampanya.alUrunId,
+      alAdet: kampanya.alAdet,
+      hediyeUrunId: kampanya.hediyeUrunId,
+      hediyeAdet: kampanya.hediyeAdet,
+      baslangic: 0,
+      verilenHediyeAdet: 0,
+    });
+  }, [kampanya]);
 
   const paraAyar = menu?.paraBirimi ?? varsayilanParaBirimiAyarlari();
   const fiyatGoster = useCallback(
@@ -176,6 +207,52 @@ export default function MusteriMenuClient({
     const t = setInterval(() => void yukle(), 8000);
     return () => clearInterval(t);
   }, [menu, yukle]);
+
+  useEffect(() => {
+    if (!kampanya) return;
+    if (sonKampanyaId.current && sonKampanyaId.current !== kampanya.id) {
+      setKampanyaToast(`Anlık kampanya: ${kampanya.ad}`);
+    }
+    sonKampanyaId.current = kampanya.id;
+  }, [kampanya]);
+
+  useEffect(() => {
+    if (!kampanyaToast) return;
+    const t = setTimeout(() => setKampanyaToast(null), 6000);
+    return () => clearTimeout(t);
+  }, [kampanyaToast]);
+
+  const canliAktif = Boolean(menu && (oturumSiparisAcik || !menu.masaGuvenlikAktif));
+  const canliYukle = useCallback(
+    (tur: string) => {
+      if (tur === "kampanya_basla") void yukle();
+      if (tur === "menu_guncelle") void yukle();
+    },
+    [yukle],
+  );
+  useMusteriCanli({
+    slug,
+    enabled: canliAktif,
+    onOlay: (olay) => {
+      if (olay.tur === "kampanya_basla") {
+        setKampanyaToast(olay.mesaj ?? `Anlık kampanya: ${olay.ad}`);
+        canliYukle("kampanya_basla");
+      }
+      if (olay.tur === "kampanya_bitir" || olay.tur === "menu_guncelle") {
+        canliYukle(olay.tur);
+      }
+    },
+  });
+
+  useEffect(() => {
+    if (!kampanyaVurguId || !kampanya || kampanya.id !== kampanyaVurguId) return;
+    const hedef = kampanya.alUrunId;
+    requestAnimationFrame(() => {
+      document
+        .querySelector(`[data-urun-id="${hedef}"]`)
+        ?.scrollIntoView({ behavior: "smooth", block: "center" });
+    });
+  }, [kampanyaVurguId, kampanya]);
 
   useEffect(() => {
     if (menu && !menu.masaGuvenlikAktif) setOturumSiparisAcik(true);
@@ -531,6 +608,27 @@ export default function MusteriMenuClient({
             donenTokenFromUrl={searchParams.get("donen")}
             onSiparisAcik={setOturumSiparisAcik}
           />
+        </div>
+      ) : null}
+
+      {kampanyaToast ? (
+        <div className="fixed inset-x-0 top-2 z-40 flex justify-center px-4 pointer-events-none">
+          <p className="max-w-md rounded-2xl bg-emerald-700 px-4 py-3 text-center text-sm font-semibold text-white shadow-lg">
+            {kampanyaToast}
+          </p>
+        </div>
+      ) : null}
+
+      {kampanya ? (
+        <div
+          className="mx-auto mb-3 max-w-md rounded-2xl border border-emerald-400/60 bg-emerald-50 px-4 py-3 text-sm shadow-sm"
+          role="status"
+        >
+          <p className="font-semibold text-emerald-950">Anlık kampanya: {kampanya.ad}</p>
+          <p className="mt-1 text-emerald-900/90">
+            {kampanya.alAdet}× {kampanya.alUrunAd} al → {kampanya.hediyeAdet}× {kampanya.hediyeUrunAd}{" "}
+            hediye
+          </p>
         </div>
       ) : null}
 
@@ -1067,6 +1165,7 @@ export default function MusteriMenuClient({
                   kalori: u.kalori,
                   secenekli: Boolean(u.secenekler?.length),
                   gununHediyesi: sadakatUye && gununHediyeSet.has(u.id),
+                  anlikKampanya: kampanyaRozetSet.has(u.id),
                 }}
                 tema={{
                   anaRenk: tema.anaRenk,
@@ -1105,6 +1204,11 @@ export default function MusteriMenuClient({
           </p>
         ) : null}
       </div>
+
+      <div className="mx-auto mt-6 max-w-md px-1">
+        <MusteriKampanyaPush slug={slug} kafeAdi={menu.kafeAdi} />
+      </div>
+
       {menu.kvkk ? (
         <footer className="mx-auto mt-6 max-w-lg px-4 pb-6 text-center text-[10px] leading-relaxed text-muted/80">
           <button type="button" className="underline" onClick={() => setKvkkModal("aydinlatma")}>

@@ -11,6 +11,7 @@ import { useIsletme } from "@/lib/useIsletme";
 import { formatTl } from "@/lib/abonelik";
 import { efektifPlanId, ozellikAcikMiIsletme } from "@/lib/plan-kilit";
 import { PanelMenuGoruntulenme } from "@/components/PanelMenuGoruntulenme";
+import { anlikKampanyaGunSonu } from "@/lib/anlik-kampanya";
 import {
   kanalEtiket,
   kanalSirasi,
@@ -67,6 +68,10 @@ export default function PanelRaporPage() {
   );
   const gunOzet = useMemo(() => satisOzet(gunSiparisOzeti), [gunSiparisOzeti]);
   const gunGarsonlar = useMemo(() => garsonSatisOzeti(gunSiparisOzeti), [gunSiparisOzeti]);
+  const gunKampanyalar = useMemo(
+    () => (isletme ? anlikKampanyaGunSonu(isletme, gunSiparisOzeti) : []),
+    [isletme, gunSiparisOzeti],
+  );
 
   if (!isletme) return null;
 
@@ -181,6 +186,21 @@ export default function PanelRaporPage() {
         ) : (
           <p className="mt-3 text-sm text-muted">Bu gün için garson kaydı yok.</p>
         )}
+        {gunKampanyalar.length > 0 ? (
+          <div className="mt-5 border-t border-line/60 pt-4">
+            <h3 className="text-sm font-semibold">Anlık kampanya (bedava verilen)</h3>
+            <ul className="mt-2 space-y-1 text-sm">
+              {gunKampanyalar.map((k) => (
+                <li key={k.kampanyaId} className="flex justify-between gap-2">
+                  <span>{k.kampanyaAd}</span>
+                  <span className="text-muted">
+                    {k.adet} adet · {formatTl(k.deger)} değer
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
       </section>
 
       <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-5">

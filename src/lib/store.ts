@@ -120,6 +120,8 @@ export type SiparisKalemi = {
   secenekIds?: string[];
   /** İkram — tutara yansımaz, raporda görünür */
   ikram?: boolean;
+  /** Anlık kampanya hediye satırı */
+  anlikKampanyaId?: string;
   /** qr | dokun | ses | serbest */
   kanal?: SiparisKanal;
   /** Menü dışı / özel not */
@@ -261,6 +263,10 @@ export type Isletme = {
   sadakat?: SadakatAyarlari;
   /** Normalize telefon → üye */
   sadakatUyeler?: Record<string, SadakatUye>;
+  /** Tek aktif flash kampanya */
+  anlikKampanya?: import("@/lib/anlik-kampanya").AnlikKampanya;
+  pushAboneler?: import("@/lib/anlik-kampanya").PushAbone[];
+  kampanyaPushGunluk?: import("@/lib/anlik-kampanya").KampanyaPushGunluk;
 };
 
 const STORAGE_KEY = "sofra-isletme-v2";

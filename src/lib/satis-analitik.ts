@@ -1,3 +1,4 @@
+import { anlikKampanyaGunSonu } from "@/lib/anlik-kampanya";
 import {
   adisyonToplam,
   siparisAktifMi,
@@ -69,6 +70,10 @@ export function gunSonuCsv(
   siparisler: Siparis[],
   ozet: ReturnType<typeof satisOzet>,
 ) {
+  const kampanyalar = anlikKampanyaGunSonu(
+    isletme,
+    siparisler.filter((s) => !s.tur || s.tur === "siparis"),
+  );
   const satirlar: string[][] = [
     ["gun_sonu", dateStr],
     ["isletme", isletme.kafeAdi],
@@ -79,9 +84,13 @@ export function gunSonuCsv(
     ["hizli_servis_geri_al", String(hizliServisGeriAlSayisi(siparisler))],
     ["itiraz", String(itirazSayisi(siparisler))],
     [],
-    ["garson", "siparis", "servis", "ciro"],
+    ["anlik_kampanya", "hediye_adet", "deger_tl"],
   ];
-  for (const g of garsonSatisOzeti(siparisler)) {
+  for (const k of kampanyalar) {
+    satirlar.push([k.kampanyaAd, String(k.adet), String(Math.round(k.deger * 100) / 100)]);
+  }
+  satirlar.push([], ["garson", "siparis", "servis", "ciro"]);
+  for (const g of garsonSatisOzeti(siparisler.filter((s) => !s.tur || s.tur === "siparis"))) {
     satirlar.push([g.ad, String(g.siparis), String(g.servis), String(g.ciro)]);
   }
   const meta = satirlar.map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(",")).join("\n");

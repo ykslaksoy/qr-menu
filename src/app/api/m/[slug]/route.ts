@@ -4,7 +4,13 @@ import { menuPlanBilgi } from "@/lib/plan-kilit";
 import { varsayilanParaBirimiAyarlari } from "@/lib/para-birimi";
 import { masaGuvenlikAl, musteriAdisyonEtiketi, musteriCagriButonlariAl } from "@/lib/masa-oturum";
 import { kvkkBirlestir } from "@/lib/kvkk-sablonlari";
+import {
+  aktifAnlikKampanya,
+  anlikKampanyaBakim,
+  musteriKampanyaPayload,
+} from "@/lib/anlik-kampanya";
 import { gununHediyeleriAktif, sadakatAl, sadakatGunBakim } from "@/lib/sadakat";
+import { vapidPublicKey, vapidYapilandirildi } from "@/lib/web-push";
 
 type Params = { params: Promise<{ slug: string }> };
 
@@ -15,7 +21,7 @@ export async function GET(_req: Request, { params }: Params) {
     return NextResponse.json({ hata: "İşletme bulunamadı" }, { status: 404 });
   }
   let { isletme } = sonuc;
-  isletme = sadakatGunBakim(isletme);
+  isletme = sadakatGunBakim(anlikKampanyaBakim(isletme));
   const plan = menuPlanBilgi(isletme);
   const sadakat = sadakatAl(isletme);
   return NextResponse.json({
@@ -49,5 +55,13 @@ export async function GET(_req: Request, { params }: Params) {
           gununHediyeUrunIds: gununHediyeleriAktif(isletme),
         }
       : null,
+    anlikKampanya: (() => {
+      const k = aktifAnlikKampanya(isletme);
+      return k ? musteriKampanyaPayload(k, isletme) : null;
+    })(),
+    push: {
+      yapilandirildi: vapidYapilandirildi(),
+      publicKey: vapidPublicKey(),
+    },
   });
 }

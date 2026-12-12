@@ -24,6 +24,7 @@ import { siparisBipCal } from "@/lib/siparis-bip";
 import { masaGuvenlikAl } from "@/lib/masa-guvenlik";
 import { masaHaritaSinif, masaDurumHaritasi } from "@/lib/masa-harita";
 import { adisyonKalan, siparisAktifMi, type Siparis } from "@/lib/store";
+import { GarsonAnlikKampanya } from "@/components/GarsonAnlikKampanya";
 import { usePersonelCanli } from "@/lib/use-personel-canli";
 
 const FILTRELER: { id: GarsonFiltre; ad: string }[] = [
@@ -322,6 +323,8 @@ export default function GarsonPage() {
           <OzetKart etiket="Çağrı" deger={String(ozet.cagri)} vurgu={ozet.cagri > 0} />
           <OzetKart etiket="Hazır / mutfak" deger={`${ozet.hazir} / ${ozet.mutfak}`} vurgu={ozet.hazir > 0} />
         </section>
+
+        <GarsonAnlikKampanya isletme={isletme} />
 
         {masaGuvenlik && talepler.length > 0 ? (
           <section className="rounded-2xl border border-sky-300/70 bg-sky-50 p-4">

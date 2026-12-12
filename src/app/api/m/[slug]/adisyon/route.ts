@@ -26,6 +26,7 @@ import {
 } from "@/lib/masa-oturum";
 import { masaOdemeSaglayici } from "@/lib/odeme";
 import { garsonKaynakFromUser } from "@/lib/personel-gorunen-ad";
+import { isletmeKampanyaSonrasi } from "@/lib/anlik-kampanya";
 import { adisyonKalan, adisyonToplam, kalemTutar } from "@/lib/store";
 
 type Params = { params: Promise<{ slug: string }> };
@@ -198,7 +199,14 @@ export async function POST(req: Request, { params }: Params) {
           oturumKimligi,
         );
         if (r.hata) throw new Error(r.hata);
-        return r.isletme;
+        const bul = r.isletme.siparisler.find((s) => s.id === body.siparisId);
+        const kalem = bul?.kalemler.find((k) => (k.kalemId ?? k.urunId) === body.kalemId);
+        const son = isletmeKampanyaSonrasi(
+          r.isletme,
+          body.masaId!,
+          kalem ? [{ ...kalem, adet: 1 }] : [{ urunId: body.kalemId!, ad: "", fiyat: 0, adet: 1 }],
+        );
+        return son;
       });
       if (!kayit) return NextResponse.json({ hata: "İşletme bulunamadı" }, { status: 404 });
       const masa = kayit.isletme.masalar.find((m) => m.id === body.masaId);

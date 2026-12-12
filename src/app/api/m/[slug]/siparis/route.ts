@@ -9,6 +9,7 @@ import { GARSON_DURUMLAR, MUTFAK_DURUMLAR, siparisApiModu } from "@/lib/mod";
 import { siparisKabulEdilirMi } from "@/lib/plan-kilit";
 import { dijitalAdisyonAktifMi, garsonHizliServisEkle, garsonHizliServisGeriAl } from "@/lib/dijital-adisyon";
 import { garsonKaynakFromUser } from "@/lib/personel-gorunen-ad";
+import { isletmeKampanyaSonrasi } from "@/lib/anlik-kampanya";
 import { isletmeSiparisOdemeSadakat } from "@/lib/sadakat";
 import {
   masaCagriRateLimit,
@@ -133,7 +134,10 @@ export async function POST(req: Request, { params }: Params) {
           gKaynak,
         );
         if (r.hata) throw new Error(r.hata);
-        return r.isletme;
+        const n = Math.max(1, body.hizliServis!.adet ?? 1);
+        return isletmeKampanyaSonrasi(r.isletme, body.masaId, [
+          { urunId: body.hizliServis!.urunId, ad: "", fiyat: 0, adet: n },
+        ]);
       });
       if (!kayit) return NextResponse.json({ hata: "İşletme bulunamadı" }, { status: 404 });
       const masa = kayit.isletme.masalar.find((m) => m.id === body.masaId);
@@ -285,7 +289,7 @@ export async function POST(req: Request, { params }: Params) {
       const garsonKaynak = personelYetki
         ? garsonKaynakFromUser(personelYetki.user)
         : undefined;
-      return adisyonaKalemEkle(
+      const eklenmis = adisyonaKalemEkle(
         guncel,
         body.masaId,
         kalemler,
@@ -297,6 +301,7 @@ export async function POST(req: Request, { params }: Params) {
           garsonKaynak: garsonKaynak && body.adisyonaEkle ? garsonKaynak : undefined,
         },
       );
+      return isletmeKampanyaSonrasi(eklenmis, body.masaId, kalemler);
     });
     if (!kayit) return NextResponse.json({ hata: "İşletme bulunamadı" }, { status: 404 });
     const acik = masaAcikAdisyon(kayit.isletme, body.masaId);
