@@ -125,7 +125,8 @@ export default function GarsonPage() {
         olay.tur === "cagri" ||
         olay.tur === "hazir" ||
         olay.tur === "masa_talep" ||
-        olay.tur === "adisyon_itiraz"
+        olay.tur === "adisyon_itiraz" ||
+        olay.tur === "menu_guncelle"
       ) {
         void yenile();
         if (olay.tur === "masa_talep" || olay.tur === "adisyon_itiraz") void talepleriYukle();

@@ -33,6 +33,7 @@ import {
   masaCagriOlustur,
   siparisGarsonUstlen,
   stokGeriEkle,
+  urunSiparisEngelMesaji,
   type OdemeKanal,
   type SiparisKanal,
   type SiparisKalemi,
@@ -218,12 +219,10 @@ export async function POST(req: Request, { params }: Params) {
     }
   }
 
-  for (const k of body.kalemler) {
+  for (const k of body.kalemler ?? []) {
     const u = mevcut.isletme.urunler.find((x) => x.id === k.urunId);
-    if (!u) continue;
-    if (u.stokTakibi && u.kalanAdet < k.adet) {
-      return NextResponse.json({ hata: `${u.ad} için yeterli stok yok` }, { status: 400 });
-    }
+    const engel = urunSiparisEngelMesaji(u, k.adet);
+    if (engel) return NextResponse.json({ hata: engel }, { status: 400 });
   }
 
   const varsayilanKanal: SiparisKanal = body.adisyonaEkle
@@ -238,9 +237,8 @@ export async function POST(req: Request, { params }: Params) {
     const kayit = await isletmeAtomikGuncelle(slug, (isletme) => {
       for (const k of kalemler) {
         const u = isletme.urunler.find((x) => x.id === k.urunId);
-        if (u?.stokTakibi && u.kalanAdet < k.adet) {
-          throw new Error(`STOK:${u.ad}`);
-        }
+        const engel = urunSiparisEngelMesaji(u, k.adet);
+        if (engel) throw new Error(`STOK:${engel}`);
       }
       // QR + garson + ses → aynı açık adisyona birleşir
       let guncel = isletme;
@@ -277,7 +275,7 @@ export async function POST(req: Request, { params }: Params) {
   } catch (e) {
     const msg = e instanceof Error ? e.message : "";
     if (msg.startsWith("STOK:")) {
-      return NextResponse.json({ hata: `${msg.slice(5)} için yeterli stok yok` }, { status: 400 });
+      return NextResponse.json({ hata: msg.slice(5) }, { status: 400 });
     }
     return NextResponse.json({ hata: "Sipariş kaydedilemedi — tekrar deneyin" }, { status: 409 });
   }

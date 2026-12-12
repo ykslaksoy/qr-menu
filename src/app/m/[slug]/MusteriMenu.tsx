@@ -46,7 +46,16 @@ import {
 } from "@/lib/menu-dil";
 import { MusteriMasaOturum } from "@/components/MusteriMasaOturum";
 import { masaCihazIdAl } from "@/lib/use-masa-cihaz";
-import { urunTukendiMi, type Kategori, type Masa, type PlanId, type SiparisKalemi, type TemaAyar, type Urun } from "@/lib/store";
+import {
+  urunTukendiMi,
+  urunleriTukendiSonaSirala,
+  type Kategori,
+  type Masa,
+  type PlanId,
+  type SiparisKalemi,
+  type TemaAyar,
+  type Urun,
+} from "@/lib/store";
 
 type MenuVeri = {
   slug: string;
@@ -152,6 +161,12 @@ export default function MusteriMenuClient({
   }, [yukle]);
 
   useEffect(() => {
+    if (!menu) return;
+    const t = setInterval(() => void yukle(), 8000);
+    return () => clearInterval(t);
+  }, [menu, yukle]);
+
+  useEffect(() => {
     if (menu && !menu.masaGuvenlikAktif) setOturumSiparisAcik(true);
   }, [menu?.masaGuvenlikAktif, menu]);
 
@@ -211,7 +226,7 @@ export default function MusteriMenuClient({
   const listeUrunler = useMemo(() => {
     if (!menu) return [];
     const q = ara.trim().toLocaleLowerCase("tr-TR");
-    return menu.urunler.filter((u) => {
+    const ham = menu.urunler.filter((u) => {
       if (!q && seciliKategoriId && u.kategoriId !== seciliKategoriId) return false;
       if (urunAlerjenIceriyorMu(u.alerjenler, haricAlerjenler)) return false;
       if (q) {
@@ -221,6 +236,7 @@ export default function MusteriMenuClient({
       }
       return true;
     });
+    return urunleriTukendiSonaSirala(ham);
   }, [menu, seciliKategoriId, haricAlerjenler, ara, dil]);
 
   const listeUrunIds = useMemo(() => listeUrunler.map((u) => u.id), [listeUrunler]);

@@ -25,6 +25,8 @@ export type Urun = {
   kalanAdet: number;
   kritikSeviye: number;
   aktif: boolean;
+  /** Garson / panel tek dokunuş — stok sıfırından bağımsız tükendi */
+  tukendi?: boolean;
   /** Hazır katalog yolu veya yüklenen data URL (72 dpi ekran sürümü) */
   gorselUrl: string | null;
   /** Yüklenen fotoğrafın 300 dpi baskı sürümü; hazır SVG'de null */
@@ -413,7 +415,41 @@ export function isletmeGuncelle(fn: (onceki: Isletme) => Isletme): Isletme | nul
 }
 
 export function urunTukendiMi(u: Urun) {
+  if (u.tukendi) return true;
   return u.stokTakibi && u.kalanAdet <= 0;
+}
+
+export function urunSiparisEngelMesaji(u: Urun | undefined, adet = 1): string | null {
+  if (!u || !u.aktif) return "Ürün bulunamadı";
+  if (urunTukendiMi(u)) return `${u.ad} tükendi`;
+  if (u.stokTakibi && u.kalanAdet < adet) return `${u.ad} için yeterli stok yok`;
+  return null;
+}
+
+/** Tükendi / tekrar müsait — stok takibinde sıfırlanınca yeniden açılışta min. 1 adet. */
+export function urunTukendiAyarla(isletme: Isletme, urunId: string, deger: boolean): Isletme {
+  return {
+    ...isletme,
+    urunler: isletme.urunler.map((u) => {
+      if (u.id !== urunId) return u;
+      let kalanAdet = u.kalanAdet;
+      if (!deger && u.stokTakibi && kalanAdet <= 0) {
+        kalanAdet = 1;
+      }
+      return { ...u, tukendi: deger, kalanAdet };
+    }),
+  };
+}
+
+export function urunTukendiToggle(isletme: Isletme, urunId: string): Isletme {
+  const u = isletme.urunler.find((x) => x.id === urunId);
+  if (!u) return isletme;
+  return urunTukendiAyarla(isletme, urunId, !urunTukendiMi(u));
+}
+
+/** Kategori / liste görünümü: tükenenler sonda. */
+export function urunleriTukendiSonaSirala<T extends Urun>(liste: T[]): T[] {
+  return [...liste].sort((a, b) => Number(urunTukendiMi(a)) - Number(urunTukendiMi(b)));
 }
 
 export function urunKritikMi(u: Urun) {

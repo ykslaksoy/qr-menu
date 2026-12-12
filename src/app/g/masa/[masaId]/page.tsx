@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
+import { usePersonelCanli } from "@/lib/use-personel-canli";
 import { AdisyonKalemleri } from "@/components/AdisyonKalemleri";
 import { GarsonPosPaneli } from "@/components/GarsonPosPaneli";
 import { GarsonSerbestKalem } from "@/components/GarsonSerbestKalem";
@@ -80,9 +81,23 @@ export default function GarsonMasaAdisyonPage() {
   useEffect(() => {
     if (!isletme) return;
     yukle();
-    const t = setInterval(yukle, 2500);
+    const t = setInterval(() => {
+      void yukle();
+      void yenile();
+    }, 4000);
     return () => clearInterval(t);
-  }, [isletme, yukle]);
+  }, [isletme, yukle, yenile]);
+
+  usePersonelCanli({
+    slug: isletme?.slug,
+    enabled: Boolean(isletme),
+    onOlay: (olay) => {
+      if (olay.tur === "menu_guncelle" || olay.tur === "siparis") {
+        void yenile();
+        void yukle();
+      }
+    },
+  });
 
   async function apiPatch(body: Record<string, unknown>) {
     if (!isletme || !adisyon) return false;
@@ -398,9 +413,11 @@ export default function GarsonMasaAdisyonPage() {
           onTamam={() => void yukle()}
         />
         <GarsonUrunSecici
+          slug={isletme.slug}
           kategoriler={isletme.kategoriler}
           urunler={aktifUrunler}
           disabled={islem}
+          onMenuYenile={() => void yenile()}
           onEkle={(kalemler) => kalemleriEkle(kalemler, "dokun")}
         />
 

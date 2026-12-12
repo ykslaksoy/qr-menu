@@ -8,6 +8,8 @@ import {
   siparisAktifMi,
   siparisTuruEkle,
   stokGeriEkle,
+  urunSiparisEngelMesaji,
+  urunTukendiMi,
   type SiparisKanal,
 } from "@/lib/store";
 
@@ -244,9 +246,8 @@ export function birTaneDahaKalem(
   if (!bul) return { isletme, hata: "Kalem bulunamadı" };
   if (bul.kalem.urunId.startsWith("_")) return { isletme, hata: "Bu kalem tekrarlanamaz" };
   const u = isletme.urunler.find((x) => x.id === bul.kalem.urunId);
-  if (u?.stokTakibi && u.kalanAdet < 1) {
-    return { isletme, hata: `${u.ad} için stok yok` };
-  }
+  const engel = urunSiparisEngelMesaji(u, 1);
+  if (engel) return { isletme, hata: engel };
   const yeniKalem: SiparisKalemi = {
     urunId: bul.kalem.urunId,
     ad: bul.kalem.ad,
@@ -281,11 +282,11 @@ export function hizliUrunleriCoz(isletme: Isletme): { id: string; ad: string; fi
   const ids = g.hizliUrunIds?.filter(Boolean).slice(0, HIZLI_URUN_LIMIT);
   if (ids?.length) {
     return ids
-      .map((id) => isletme.urunler.find((u) => u.id === id && u.aktif))
+      .map((id) => isletme.urunler.find((u) => u.id === id && u.aktif && !urunTukendiMi(u)))
       .filter(Boolean)
       .map((u) => ({ id: u!.id, ad: u!.ad, fiyat: u!.fiyat }));
   }
-  const aktif = isletme.urunler.filter((u) => u.aktif);
+  const aktif = isletme.urunler.filter((u) => u.aktif && !urunTukendiMi(u));
   const cay = aktif.filter((u) => /çay/i.test(u.ad));
   const aday = (cay.length ? cay : aktif).slice(0, 4);
   return aday.map((u) => ({ id: u.id, ad: u.ad, fiyat: u.fiyat }));
@@ -300,11 +301,10 @@ export function garsonHizliServisEkle(
   garsonKaynak?: { userId: string; ad: string },
 ): { isletme: Isletme; hata?: string; siparisId?: string } {
   const u = isletme.urunler.find((x) => x.id === urunId && x.aktif);
-  if (!u) return { isletme, hata: "Ürün bulunamadı" };
   const n = Math.max(1, Math.min(99, Math.floor(adet)));
-  if (u.stokTakibi && u.kalanAdet < n) {
-    return { isletme, hata: `${u.ad} için yeterli stok yok` };
-  }
+  const engel = urunSiparisEngelMesaji(u, n);
+  if (engel) return { isletme, hata: engel };
+  if (!u) return { isletme, hata: "Ürün bulunamadı" };
   const kalem: SiparisKalemi = {
     urunId: u.id,
     ad: u.ad,

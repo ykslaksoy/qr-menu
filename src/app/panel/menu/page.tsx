@@ -10,7 +10,7 @@ import {
 } from "@/components/KatalogVeOzelUrunEkle";
 import { UrunGorselSecici } from "@/components/UrunGorselSecici";
 import { useIsletme } from "@/lib/useIsletme";
-import { idUret, urunKritikMi, urunTukendiMi, type Urun } from "@/lib/store";
+import { idUret, urunKritikMi, urunTukendiMi, urunTukendiToggle, type Urun } from "@/lib/store";
 import { formatTl } from "@/lib/abonelik";
 import type { KatalogUrun } from "@sofra/tema";
 
@@ -200,6 +200,17 @@ export default function PanelMenuPage() {
                         </div>
                       </div>
                       <div className="flex flex-wrap gap-2">
+                        <button
+                          type="button"
+                          onClick={() => kaydet(urunTukendiToggle(isletme, u.id))}
+                          className={`rounded-full border px-3 py-1 text-xs font-medium ${
+                            urunTukendiMi(u)
+                              ? "border-emerald-400 text-emerald-900"
+                              : "border-red-300 text-red-800"
+                          }`}
+                        >
+                          {urunTukendiMi(u) ? "Tekrar ver" : "Tükendi"}
+                        </button>
                         <button
                           type="button"
                           onClick={() => setDuzenlenenId(duzenlenenId === u.id ? null : u.id)}
