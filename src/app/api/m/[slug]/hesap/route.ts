@@ -3,6 +3,7 @@ import { isletmeAtomikGuncelle, isletmeSlugIleGetir } from "@/lib/auth-server";
 import { masaOdemeBaslat, masaOdemeSaglayici } from "@/lib/odeme";
 import { siparisKabulEdilirMi } from "@/lib/plan-kilit";
 import { adisyonKalan, masaAcikAdisyonlar, masaOnlineOde } from "@/lib/store";
+import { isletmeMasaOdemeSadakat } from "@/lib/sadakat";
 
 type Params = { params: Promise<{ slug: string }> };
 
@@ -59,6 +60,7 @@ export async function POST(req: Request, { params }: Params) {
     masaId?: string;
     bahsis?: number;
     saglayici?: "iyzico" | "paytr";
+    sadakatTelefon?: string;
   };
 
   if (!body.masaId) {
@@ -83,6 +85,8 @@ export async function POST(req: Request, { params }: Params) {
     return NextResponse.json({ hata: odeme.mesaj, odeme }, { status: 402 });
   }
 
+  const odenecekIds = aciklar.map((s) => s.id);
+
   try {
     const kayit = await isletmeAtomikGuncelle(slug, (isletme) => {
       const sonuc = masaOnlineOde(isletme, body.masaId!, {
@@ -92,7 +96,7 @@ export async function POST(req: Request, { params }: Params) {
         saglayici: odeme.saglayici,
       });
       if (sonuc.hata) throw new Error(sonuc.hata);
-      return sonuc.isletme;
+      return isletmeMasaOdemeSadakat(sonuc.isletme, body.masaId!, body.sadakatTelefon, odenecekIds);
     });
     if (!kayit) return NextResponse.json({ hata: "İşletme bulunamadı" }, { status: 404 });
 

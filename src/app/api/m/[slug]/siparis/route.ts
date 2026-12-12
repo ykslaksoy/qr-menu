@@ -9,7 +9,9 @@ import { GARSON_DURUMLAR, MUTFAK_DURUMLAR, siparisApiModu } from "@/lib/mod";
 import { siparisKabulEdilirMi } from "@/lib/plan-kilit";
 import { dijitalAdisyonAktifMi, garsonHizliServisEkle, garsonHizliServisGeriAl } from "@/lib/dijital-adisyon";
 import { garsonKaynakFromUser } from "@/lib/personel-gorunen-ad";
+import { isletmeSiparisOdemeSadakat } from "@/lib/sadakat";
 import {
+  masaCagriRateLimit,
   masaCihazBagla,
   masaCihazKontrol,
   masaGuvenlikAl,
@@ -30,6 +32,7 @@ import {
   adisyonBol,
   kasaOde,
   masaAcikAdisyon,
+  hesapTamamla,
   masaCagriOlustur,
   siparisGarsonUstlen,
   stokGeriEkle,
@@ -61,7 +64,10 @@ export async function POST(req: Request, { params }: Params) {
       not?: string;
       istasyon?: "bar" | "mutfak" | "tatli";
     };
-    cagri?: "garson" | "hesap";
+    cagri?: "garson" | "hesap" | "su" | "pecete";
+    cagriAlt?: string;
+    cagriEtiket?: string;
+    hesapOdeme?: OdemeKanal;
     cihazId?: string;
     hizliServis?: { urunId: string; adet?: number };
     hizliServisGeriAl?: boolean;
@@ -140,13 +146,41 @@ export async function POST(req: Request, { params }: Params) {
   }
 
   if (body.cagri) {
-    if (!body.masaId || (body.cagri !== "garson" && body.cagri !== "hesap")) {
+    const cagriTur = body.cagri;
+    if (
+      !body.masaId ||
+      !["garson", "hesap", "su", "pecete"].includes(cagriTur)
+    ) {
       return NextResponse.json({ hata: "Geçersiz çağrı" }, { status: 400 });
     }
+    if (body.cihazId && masaGuvenlikAl(mevcut.isletme).aktif) {
+      if (!masaCagriRateLimit(mevcut.isletme, body.cihazId)) {
+        return NextResponse.json(
+          { hata: "Çok sık çağrı — lütfen kısa süre bekleyin.", kod: "CAGRI_LIMIT" },
+          { status: 429 },
+        );
+      }
+    }
+  const cagriEtiketleri: Record<string, string> = {
+    garson: "Garson çağrısı",
+    hesap: "Hesap isteği",
+    su: "Su isteği",
+    pecete: "Peçete isteği",
+  };
+  const siparisTur = cagriTur === "hesap" ? "hesap" : "garson";
+  const alt = body.cagriAlt ?? (cagriTur === "garson" || cagriTur === "hesap" ? cagriTur : cagriTur);
+  const etiket = body.cagriEtiket ?? cagriEtiketleri[cagriTur] ?? "Garson çağrısı";
+  const hesapKanal =
+    body.hesapOdeme === "nakit" || body.hesapOdeme === "kart-masa" ? body.hesapOdeme : undefined;
     try {
       const kayit = await isletmeAtomikGuncelle(slug, (isletme) => {
-        let g = masaCagriOlustur(isletme, body.masaId, body.cagri!);
-        if (body.cagri === "hesap" && masaGuvenlikAl(g).aktif) {
+        let g = masaCagriOlustur(isletme, body.masaId, siparisTur, {
+          cagriAlt: alt,
+          cagriEtiket: etiket,
+          hesapOdemeTercih: siparisTur === "hesap" ? hesapKanal : undefined,
+          kaynakCihazId: body.cihazId,
+        });
+        if (siparisTur === "hesap" && masaGuvenlikAl(g).aktif) {
           g = masaHesapIste(g, body.masaId);
         }
         return g;
@@ -154,7 +188,7 @@ export async function POST(req: Request, { params }: Params) {
       if (!kayit) return NextResponse.json({ hata: "İşletme bulunamadı" }, { status: 404 });
       const masa = kayit.isletme.masalar.find((m) => m.id === body.masaId);
       canliYayin(slug, { tur: "cagri", masaAd: masa?.ad, ts: Date.now() });
-      return NextResponse.json({ ok: true, tur: body.cagri, uyari: kabul.uyari });
+      return NextResponse.json({ ok: true, tur: siparisTur, uyari: kabul.uyari });
     } catch {
       return NextResponse.json({ hata: "Çağrı kaydedilemedi — tekrar deneyin" }, { status: 409 });
     }
@@ -314,9 +348,11 @@ export async function PATCH(req: Request, { params }: Params) {
     ikram?: { urunId: string; ikram: boolean };
     indirim?: { yuzde?: number; tl?: number };
     kasa?: { odemeler: { kanal: OdemeKanal; tutar: number }[]; bahsis?: number };
+    sadakatTelefon?: string;
     tasi?: { masaId: string };
     birlestir?: { kaynakSiparisId: string };
     bol?: { kalemler: { urunId: string; adet: number }[]; masaId?: string };
+    hesapTamamla?: boolean;
   };
 
   if (!body.siparisId) {
@@ -370,7 +406,7 @@ export async function PATCH(req: Request, { params }: Params) {
         if (!siparisApiModu(mod, "kalemDuzenle")) throw new Error("YETKI_KALEM");
         const sonuc = kasaOde(isletme, body.siparisId, body.kasa);
         if (sonuc.hata) throw new Error(`HATA:${sonuc.hata}`);
-        return sonuc.isletme;
+        return isletmeSiparisOdemeSadakat(sonuc.isletme, body.siparisId, body.sadakatTelefon);
       }
 
       if (body.tasi) {
@@ -396,6 +432,13 @@ export async function PATCH(req: Request, { params }: Params) {
 
       if (body.garsonUstlen) {
         const sonuc = siparisGarsonUstlen(isletme, body.siparisId, garsonKimlik);
+        if (sonuc.hata) throw new Error(`HATA:${sonuc.hata}`);
+        return sonuc.isletme;
+      }
+
+      if (body.hesapTamamla) {
+        if (mod !== "garson" && mod !== "yonetici") throw new Error("YETKI_GARSON");
+        const sonuc = hesapTamamla(isletme, body.siparisId, garsonKimlik);
         if (sonuc.hata) throw new Error(`HATA:${sonuc.hata}`);
         return sonuc.isletme;
       }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { damgaEkle, istanbulGun, telefonNormalize, varsayilanSadakatAyarlari } from "@/lib/sadakat";
-import { ornekIsletme, type Siparis } from "@/lib/store";
+import { damgaEkle, istanbulGun, telefonNormalize, varsayilanSadakatAyarlari } from "./sadakat";
+import { ornekIsletme, type Siparis } from "./store";
 
 describe("sadakat", () => {
   it("istanbulGun YYYY-MM-DD formatında", () => {
