@@ -371,12 +371,46 @@ export function masaPinDene(
   return { isletme: guncel, sonuc: { durum: "tamam" } };
 }
 
+function talepBul(m: MasaOturumKayit, cihazId: string) {
+  return m.bekleyenTalepler.find((t) => t.cihazId === cihazId);
+}
+
+export function masaTalepUstlen(
+  isletme: Isletme,
+  masaId: string,
+  cihazId: string,
+  garson: { id: string; ad: string },
+): { isletme: Isletme; hata?: string } {
+  let m = bekleyenTemizle(masaKayit(isletme, masaId));
+  const talep = talepBul(m, cihazId);
+  if (!talep) return { isletme, hata: "Talep bulunamadı" };
+  if (talep.ustlenen && talep.ustlenen.garsonId !== garson.id) {
+    return { isletme, hata: `${talep.ustlenen.garsonAd} üstlendi` };
+  }
+  if (talep.ustlenen?.garsonId === garson.id) {
+    return { isletme };
+  }
+  const ustlenen = { garsonId: garson.id, garsonAd: garson.ad, iso: simdiIso() };
+  m.bekleyenTalepler = m.bekleyenTalepler.map((t) =>
+    t.cihazId === cihazId ? { ...t, ustlenen } : t,
+  );
+  return { isletme: guncelleMasa(isletme, masaId, m) };
+}
+
 export function masaGarsonCihazOnayla(
   isletme: Isletme,
   masaId: string,
   cihazId: string,
+  garson?: { id: string; ad: string },
 ): Isletme {
   let m = bekleyenTemizle(masaKayit(isletme, masaId));
+  const talep = talepBul(m, cihazId);
+  if (talep?.ustlenen && garson && talep.ustlenen.garsonId !== garson.id) {
+    return isletme;
+  }
+  if (garson && talep && !talep.ustlenen) {
+    talep.ustlenen = { garsonId: garson.id, garsonAd: garson.ad, iso: simdiIso() };
+  }
   if (m.durum === "kapali" || m.durum === "bekleyen_siparis") {
     return masaOturumAc(isletme, masaId, cihazId);
   }
@@ -403,8 +437,13 @@ export function masaGarsonTalepReddet(
   isletme: Isletme,
   masaId: string,
   cihazId: string,
+  garson?: { id: string; ad: string },
 ): Isletme {
   let m = bekleyenTemizle(masaKayit(isletme, masaId));
+  const talep = talepBul(m, cihazId);
+  if (talep?.ustlenen && garson && talep.ustlenen.garsonId !== garson.id) {
+    return isletme;
+  }
   m.bekleyenTalepler = m.bekleyenTalepler.filter((t) => t.cihazId !== cihazId);
   if (m.durum === "bekleyen_siparis" && m.bekleyenTalepler.length === 0) {
     const bekleyenSiparis = Object.values(m.cihazlar).some((c) => c.onaylandi);
@@ -620,6 +659,8 @@ export function garsonBekleyenTalepler(isletme: Isletme) {
     tur: BekleyenTalepTur;
     mesaj: string;
     sonKullanmaIso: string;
+    ustlenenGarsonId: string | null;
+    ustlenenGarsonAd: string | null;
   }[] = [];
   for (const masa of isletme.masalar) {
     const m = bekleyenTemizle(g.masalar[masa.id] ?? masaKayit(isletme, masa.id));
@@ -637,6 +678,8 @@ export function garsonBekleyenTalepler(isletme: Isletme) {
         tur: t.tur,
         mesaj,
         sonKullanmaIso: t.sonKullanmaIso,
+        ustlenenGarsonId: t.ustlenen?.garsonId ?? null,
+        ustlenenGarsonAd: t.ustlenen?.garsonAd ?? null,
       });
     }
   }

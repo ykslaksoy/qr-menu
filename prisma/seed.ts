@@ -169,6 +169,7 @@ async function main() {
   const adminSifre = "admin1234";
 
   const garsonEmail = "garson@demo.sofra.app";
+  const garson2Email = "garson2@demo.sofra.app";
   const mutfakEmail = "mutfak@demo.sofra.app";
   const personelSifre = "demo1234";
 
@@ -256,6 +257,16 @@ async function main() {
   const garson = await prisma.user.create({
     data: {
       email: garsonEmail,
+      passwordHash: await bcrypt.hash(personelSifre, 10),
+      uyelikler: {
+        create: { isletmeId, rol: "GARSON" },
+      },
+    },
+  });
+
+  await prisma.user.create({
+    data: {
+      email: garson2Email,
       passwordHash: await bcrypt.hash(personelSifre, 10),
       uyelikler: {
         create: { isletmeId, rol: "GARSON" },

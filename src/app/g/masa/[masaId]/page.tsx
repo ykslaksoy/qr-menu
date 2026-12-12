@@ -20,6 +20,8 @@ import {
   DijitalAdisyonCubugu,
   GarsonAdisyonCekmece,
 } from "@/components/DijitalAdisyonSheet";
+import { GarsonHizliServis } from "@/components/GarsonHizliServis";
+import { hizliUrunleriCoz } from "@/lib/dijital-adisyon";
 import { masaGuvenlikAl, masaYeniCihazMi, musteriAdisyonEtiketi } from "@/lib/masa-oturum-client";
 import {
   adisyonAraToplam,
@@ -319,6 +321,10 @@ export default function GarsonMasaAdisyonPage() {
 
   const masaToplam = adisyonlar.reduce((a, s) => a + adisyonKalan(s), 0);
   const musteriEtiket = musteriAdisyonEtiketi(masaGuvenlikAl(isletme));
+  const hizliUrunler = hizliUrunleriCoz(isletme);
+  const sonHizli = adisyonlar
+    .filter((s) => s.hizliServis)
+    .sort((a, b) => b.olusturulma - a.olusturulma)[0] ?? null;
 
   return (
     <div className="sofra-mesh min-h-full pb-28">
@@ -383,6 +389,14 @@ export default function GarsonMasaAdisyonPage() {
       </header>
 
       <main className="mx-auto max-w-lg space-y-4 px-4 py-6">
+        <GarsonHizliServis
+          urunler={hizliUrunler}
+          slug={isletme.slug}
+          masaId={masaId}
+          disabled={islem}
+          sonHizli={sonHizli}
+          onTamam={() => void yukle()}
+        />
         <GarsonUrunSecici
           kategoriler={isletme.kategoriler}
           urunler={aktifUrunler}

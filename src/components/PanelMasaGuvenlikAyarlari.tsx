@@ -130,6 +130,37 @@ export function PanelMasaGuvenlikAyarlari({ isletme, onKaydet }: Props) {
         ) : null}
 
         <fieldset className="mt-2 space-y-2 rounded-xl border border-line bg-black/[0.02] p-3">
+          <legend className="px-1 text-sm font-semibold">Garson hızlı ürünler (çay evi)</legend>
+          <p className="text-xs text-muted">/g masa ekranında tek dokunuşla servis — en fazla 8 ürün.</p>
+          <div className="max-h-40 space-y-1 overflow-y-auto text-sm">
+            {isletme.urunler
+              .filter((u) => u.aktif)
+              .map((u) => {
+                const secili = g.hizliUrunIds?.includes(u.id) ?? false;
+                return (
+                  <label key={u.id} className="flex cursor-pointer items-center gap-2">
+                    <input
+                      type="checkbox"
+                      checked={secili}
+                      onChange={(e) => {
+                        const mevcut = g.hizliUrunIds ?? [];
+                        let sonraki: string[];
+                        if (e.target.checked) {
+                          sonraki = mevcut.includes(u.id) ? mevcut : [...mevcut, u.id].slice(0, 8);
+                        } else {
+                          sonraki = mevcut.filter((id) => id !== u.id);
+                        }
+                        patch({ hizliUrunIds: sonraki.length ? sonraki : undefined });
+                      }}
+                    />
+                    <span>{u.ad}</span>
+                  </label>
+                );
+              })}
+          </div>
+        </fieldset>
+
+        <fieldset className="mt-2 space-y-2 rounded-xl border border-line bg-black/[0.02] p-3">
           <legend className="px-1 text-sm font-semibold">Müşteri etiketi (alt çubuk / çekmece)</legend>
           <p className="text-xs text-muted">
             Menü ile aynı ekrandaki canlı hesap özeti. Önizleme:{" "}

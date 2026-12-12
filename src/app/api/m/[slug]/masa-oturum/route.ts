@@ -7,7 +7,10 @@ import {
 import { canliYayin } from "@/lib/canli-bus";
 import { donenQrTokenCoz, donenQrTokenUret } from "@/lib/masa-imza";
 import { konumYeterliMi } from "@/lib/masa-konum";
+import { garsonKaynakFromUser } from "@/lib/personel-gorunen-ad";
+import { masaAcikItirazlar } from "@/lib/dijital-adisyon";
 import {
+  bekleyenTemizle,
   garsonBekleyenTalepler,
   masaCihazKatilTalebi,
   masaCihazKontrol,
@@ -20,6 +23,7 @@ import {
   masaPinDene,
   type PinSonuc,
   masaSiparisTalebiOlustur,
+  masaTalepUstlen,
   masaKatilQrIleKatil,
   masaKatilQrUret,
   masaOturumBakim,
@@ -44,9 +48,12 @@ export async function GET(req: Request, { params }: Params) {
     if (!yetki) return NextResponse.json({ hata: "Garson oturumu gerekli" }, { status: 401 });
     const kayit = await isletmeAtomikGuncelle(slug, (i) => masaOturumBakim(i));
     const isletme = kayit?.isletme ?? yetki.efektif.isletme;
+    const garsonKimlik = garsonKaynakFromUser(yetki.user);
     return NextResponse.json({
       talepler: garsonBekleyenTalepler(isletme),
+      itirazlar: masaAcikItirazlar(isletme),
       ayarlar: masaGuvenlikAl(isletme),
+      personel: { id: garsonKimlik.userId, ad: garsonKimlik.ad },
     });
   }
 
@@ -103,6 +110,7 @@ export async function POST(req: Request, { params }: Params) {
     "garson-kapat",
     "garson-onay",
     "garson-red",
+    "talep-ustlen",
     "hesap-yeniden-ac",
     "yeni-cihaz-temizle",
   ]);
@@ -248,17 +256,49 @@ export async function POST(req: Request, { params }: Params) {
     await isletmeAtomikGuncelle(slug, (i) => masaOturumKapat(i, body.masaId));
     return NextResponse.json({ ok: true });
   }
+  const garson = { id: yetki.user.id, ad: garsonKaynakFromUser(yetki.user).ad };
+
+  if (body.islem === "talep-ustlen" && body.cihazId) {
+    try {
+      const kayit = await isletmeAtomikGuncelle(slug, (i) => {
+        const r = masaTalepUstlen(i, body.masaId, body.cihazId!, garson);
+        if (r.hata) throw new Error(r.hata);
+        return r.isletme;
+      });
+      if (!kayit) return NextResponse.json({ hata: "İşletme bulunamadı" }, { status: 404 });
+      return NextResponse.json({ ok: true });
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : "Üstlenilemedi";
+      return NextResponse.json({ hata: msg }, { status: 409 });
+    }
+  }
   if (body.islem === "garson-onay" && body.cihazId) {
-    const kayit = await isletmeAtomikGuncelle(slug, (i) =>
-      masaGarsonCihazOnayla(i, body.masaId, body.cihazId!),
-    );
-    if (!kayit) return NextResponse.json({ hata: "İşletme bulunamadı" }, { status: 404 });
-    const g = masaGuvenlikAl(kayit.isletme);
-    const pin = g.masalar[body.masaId]?.pin;
-    return NextResponse.json({ ok: true, pin: pin ?? null });
+    try {
+      const kayit = await isletmeAtomikGuncelle(slug, (i) => {
+        const ham = masaGuvenlikAl(i).masalar[body.masaId];
+        const m = bekleyenTemizle(
+          ham ?? { durum: "kapali", cihazlar: {}, bekleyenTalepler: [] },
+        );
+        const talep = m.bekleyenTalepler.find((t) => t.cihazId === body.cihazId);
+        if (talep?.ustlenen && talep.ustlenen.garsonId !== garson.id) {
+          throw new Error(`USTLENEN:${talep.ustlenen.garsonAd}`);
+        }
+        return masaGarsonCihazOnayla(i, body.masaId, body.cihazId!, garson);
+      });
+      if (!kayit) return NextResponse.json({ hata: "İşletme bulunamadı" }, { status: 404 });
+      const g = masaGuvenlikAl(kayit.isletme);
+      const pin = g.masalar[body.masaId]?.pin;
+      return NextResponse.json({ ok: true, pin: pin ?? null });
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : "";
+      if (msg.startsWith("USTLENEN:")) {
+        return NextResponse.json({ hata: `${msg.slice(9)} üstlendi` }, { status: 409 });
+      }
+      return NextResponse.json({ hata: "Onaylanamadı" }, { status: 409 });
+    }
   }
   if (body.islem === "garson-red" && body.cihazId) {
-    await isletmeAtomikGuncelle(slug, (i) => masaGarsonTalepReddet(i, body.masaId, body.cihazId!));
+    await isletmeAtomikGuncelle(slug, (i) => masaGarsonTalepReddet(i, body.masaId, body.cihazId!, garson));
     return NextResponse.json({ ok: true });
   }
   if (body.islem === "hesap-yeniden-ac") {

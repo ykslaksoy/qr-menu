@@ -4,6 +4,7 @@ import { canliYayin } from "@/lib/canli-bus";
 import {
   adisyonKalemItirazAc,
   adisyonKalemItirazKapat,
+  adisyonKalemItirazUstlen,
   birTaneDahaKalem,
   dijitalAdisyonAktifMi,
   formatTurZaman,
@@ -14,6 +15,7 @@ import {
   MUSTERI_DURUM_ETIKET,
   siparisKaynakEtiket,
   siparisMusteriDurum,
+  turOzetSatiri,
   urunBazindaOzet,
 } from "@/lib/dijital-adisyon";
 import {
@@ -23,6 +25,7 @@ import {
   masaSiparisVerilebilirMi,
 } from "@/lib/masa-oturum";
 import { masaOdemeSaglayici } from "@/lib/odeme";
+import { garsonKaynakFromUser } from "@/lib/personel-gorunen-ad";
 import { adisyonKalan, adisyonToplam, kalemTutar } from "@/lib/store";
 
 type Params = { params: Promise<{ slug: string }> };
@@ -34,10 +37,19 @@ function turleriJson(isletme: import("@/lib/store").Isletme, masaId: string, cih
     const turToplam = adisyonToplam(s);
     biriken = Math.round((biriken + turToplam) * 100) / 100;
     const musteriDurum = siparisMusteriDurum(s.durum);
+    const kalemlerHam = s.kalemler.filter((k) => !k.urunId.startsWith("_"));
+    const ozetSatir = turOzetSatiri({
+      kalemler: kalemlerHam.map((k) => ({
+        adet: k.adet,
+        ad: k.ad,
+        secenekOzet: k.secenekOzet,
+      })),
+    });
     return {
       siparisId: s.id,
       zaman: s.olusturulma,
       zamanMetin: formatTurZaman(s.olusturulma),
+      ozetSatir,
       kaynak: siparisKaynakEtiket(s),
       kaynakCihazId: s.kaynakCihazId ?? null,
       durum: s.durum,
@@ -226,14 +238,39 @@ export async function PATCH(req: Request, { params }: Params) {
   const yetki = await isletmePersonelKontrol(slug, ["yonetici", "garson"]);
   if (!yetki) return NextResponse.json({ hata: "Garson oturumu gerekli" }, { status: 401 });
 
+  const garson = {
+    id: yetki.user.id,
+    ad: garsonKaynakFromUser(yetki.user).ad,
+  };
+
   const body = (await req.json()) as {
     siparisId?: string;
     kalemId?: string;
     itirazKapat?: boolean;
+    itirazUstlen?: boolean;
   };
 
-  if (!body.siparisId || !body.kalemId || !body.itirazKapat) {
-    return NextResponse.json({ hata: "siparisId, kalemId, itirazKapat gerekli" }, { status: 400 });
+  if (!body.siparisId || !body.kalemId) {
+    return NextResponse.json({ hata: "siparisId ve kalemId gerekli" }, { status: 400 });
+  }
+
+  if (body.itirazUstlen) {
+    try {
+      const kayit = await isletmeAtomikGuncelle(slug, (i) => {
+        const r = adisyonKalemItirazUstlen(i, body.siparisId!, body.kalemId!, garson);
+        if (r.hata) throw new Error(r.hata);
+        return r.isletme;
+      });
+      if (!kayit) return NextResponse.json({ hata: "İşletme bulunamadı" }, { status: 404 });
+      return NextResponse.json({ ok: true });
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : "Üstlenilemedi";
+      return NextResponse.json({ hata: msg }, { status: 409 });
+    }
+  }
+
+  if (!body.itirazKapat) {
+    return NextResponse.json({ hata: "itirazKapat veya itirazUstlen gerekli" }, { status: 400 });
   }
 
   const kayit = await isletmeAtomikGuncelle(slug, (i) => {

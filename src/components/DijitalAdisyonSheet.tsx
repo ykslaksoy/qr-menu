@@ -18,6 +18,7 @@ export type TurKalem = {
 export type AdisyonTur = {
   siparisId: string;
   zamanMetin: string;
+  ozetSatir?: string | null;
   kaynak: string;
   durumMetin: string;
   musteriDurum: string;
@@ -302,7 +303,12 @@ export function MusteriAdisyonCekmece({
             <ul className="space-y-4">
               {veri.turler.map((tur) => (
                 <li key={tur.siparisId} className="rounded-2xl border border-line p-3">
-                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                  {tur.ozetSatir ? (
+                    <p className="text-sm font-medium">
+                      {tur.zamanMetin} · {tur.ozetSatir} · {tur.kaynak} · {tur.durumMetin}
+                    </p>
+                  ) : null}
+                  <div className="mt-1 flex flex-wrap items-center justify-between gap-2 text-xs">
                     <span className="font-semibold tabular-nums">{tur.zamanMetin}</span>
                     <span className="text-muted">{tur.kaynak}</span>
                     <span

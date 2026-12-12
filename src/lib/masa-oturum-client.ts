@@ -34,11 +34,19 @@ export type MasaOturumDurum = "kapali" | "bekleyen_siparis" | "acik" | "hesap";
 
 export type BekleyenTalepTur = "siparis_ac" | "cihaz_katil" | "pin_kilit";
 
+export type GarsonUstlenme = {
+  garsonId: string;
+  garsonAd: string;
+  iso: string;
+};
+
 export type BekleyenTalep = {
   cihazId: string;
   tur: BekleyenTalepTur;
   olusturulmaIso: string;
   sonKullanmaIso: string;
+  /** Başka garsonların çift onaylamasını önlemek için */
+  ustlenen?: GarsonUstlenme;
 };
 
 export type CihazOturumKayit = {
@@ -89,6 +97,8 @@ export type MasaGuvenlikAyarlari = {
   /** Müşteri alt çubuk / çekmece başlığı */
   adisyonEtiketPreset?: AdisyonEtiketPreset;
   adisyonEtiketOzel?: string;
+  /** Garson hızlı servis kısayolları (ürün id, sıralı, en fazla 8) */
+  hizliUrunIds?: string[];
   masalar: Record<string, MasaOturumKayit>;
   taramaLog?: TaramaLogKayit[];
 };
@@ -159,6 +169,7 @@ export function masaGuvenlikAl(isletme: Isletme): MasaGuvenlikAyarlari {
     dijitalAdisyon: raw.dijitalAdisyon !== false,
     adisyonEtiketPreset: raw.adisyonEtiketPreset ?? VARSAYILAN_ADISYON_ETIKET_PRESET,
     adisyonEtiketOzel: raw.adisyonEtiketOzel,
+    hizliUrunIds: raw.hizliUrunIds,
     masalar: migrateMasalar(raw.masalar as Record<string, unknown>),
     taramaLog: raw.taramaLog ?? [],
   };
