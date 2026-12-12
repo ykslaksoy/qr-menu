@@ -73,10 +73,10 @@ export function SalonPlaniTuval({
   const fitEkran = useCallback(() => {
     const el = containerRef.current;
     if (!el) return;
-    const pad = 8;
+    const pad = 12;
     const kW = (el.clientWidth - pad) / plan.genislik;
     const kH = (el.clientHeight - pad) / plan.yukseklik;
-    setOlcek(Math.min(1, kW, kH, 1.2));
+    setOlcek(Math.min(1.25, Math.max(0.4, Math.min(kW, kH))));
   }, [plan.genislik, plan.yukseklik]);
 
   useEffect(() => {
@@ -192,16 +192,17 @@ export function SalonPlaniTuval({
       >
         <div
           style={{
-            width: plan.genislik * olcek,
-            height: plan.yukseklik * olcek,
+            width: Math.ceil(plan.genislik * olcek),
+            height: Math.ceil(plan.yukseklik * olcek),
           }}
         >
           <div
-            className="relative origin-top-left"
+            className="relative"
             style={{
               width: plan.genislik,
               height: plan.yukseklik,
               transform: `scale(${olcek})`,
+              transformOrigin: "0 0",
             }}
             onPointerMove={pointerMove}
             onPointerUp={pointerUp}
