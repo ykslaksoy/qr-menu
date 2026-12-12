@@ -1,12 +1,17 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useParams, useSearchParams } from "next/navigation";
 import { MenuUrunKarti } from "@/components/MenuUrunKarti";
 import { MenuReferansKaydet } from "@/components/MenuReferansKaydet";
 import { UrunSecenekModal } from "@/components/UrunSecenekModal";
 import { UrunDetayModal } from "@/components/UrunDetayModal";
+import {
+  DijitalAdisyonCubugu,
+  MusteriAdisyonCekmece,
+  useDijitalAdisyon,
+} from "@/components/DijitalAdisyonSheet";
 import { HesapOdemeModal } from "@/components/HesapOdemeModal";
 import { MenuTercihCubugu } from "@/components/MenuTercihCubugu";
 import { formatTl } from "@/lib/abonelik";
@@ -40,8 +45,21 @@ import {
   type MenuDil,
 } from "@/lib/menu-dil";
 import { MusteriMasaOturum } from "@/components/MusteriMasaOturum";
+import { MusteriKampanyaPush } from "@/components/MusteriKampanyaPush";
+import { MusteriSadakatModal, sadakatTelefonOku } from "@/components/MusteriSadakatModal";
+import { kampanyaUrunRozetleri } from "@/lib/anlik-kampanya";
+import { useMusteriCanli } from "@/lib/use-musteri-canli";
 import { masaCihazIdAl } from "@/lib/use-masa-cihaz";
-import { urunTukendiMi, type Kategori, type Masa, type PlanId, type SiparisKalemi, type TemaAyar, type Urun } from "@/lib/store";
+import {
+  urunTukendiMi,
+  urunleriTukendiSonaSirala,
+  type Kategori,
+  type Masa,
+  type PlanId,
+  type SiparisKalemi,
+  type TemaAyar,
+  type Urun,
+} from "@/lib/store";
 
 type MenuVeri = {
   slug: string;
@@ -56,6 +74,8 @@ type MenuVeri = {
   filigran?: boolean;
   siparisAcik?: boolean;
   masaGuvenlikAktif?: boolean;
+  adisyonMusteriEtiket?: string;
+  musteriCagriButonlari?: import("@/lib/masa-oturum-client").MusteriCagriButonId[];
   adetAlti?: {
     aktif: boolean;
     limit: number;
@@ -66,6 +86,17 @@ type MenuVeri = {
   };
   paraBirimi?: ParaBirimiAyarlari;
   kvkk?: { aydinlatmaMetni: string; cerezMetni: string } | null;
+  sadakat?: { aktif: boolean; damgaSayisi: number; gununHediyeUrunIds: string[] } | null;
+  anlikKampanya?: {
+    id: string;
+    ad: string;
+    alUrunId: string;
+    hediyeUrunId: string;
+    alAdet: number;
+    hediyeAdet: number;
+    alUrunAd: string;
+    hediyeUrunAd: string;
+  } | null;
 };
 
 export type { MenuVeri };
@@ -83,6 +114,8 @@ export default function MusteriMenuClient({
   const searchParams = useSearchParams();
   const slug = params.slug;
   const masaParam = searchParams.get("masa") ?? "1";
+  const kampanyaVurguId = searchParams.get("kampanya");
+  const adisyonDeepLink = searchParams.get("adisyon") === "1";
   // /m/demo (no query) still uses default masa "1" for display — enable siparis
   // unless explicitly disabled with ?siparis=0
   const siparisIstegi =
@@ -101,12 +134,39 @@ export default function MusteriMenuClient({
   const [dil, setDil] = useState<MenuDil>("tr");
   const [cagriGonderiliyor, setCagriGonderiliyor] = useState(false);
   const [hesapAcik, setHesapAcik] = useState(false);
+  const [hesapTercihAcik, setHesapTercihAcik] = useState(false);
+  const [adisyonCekmece, setAdisyonCekmece] = useState(false);
+  const [adisyonYenile, setAdisyonYenile] = useState(0);
   const [haricAlerjenler, setHaricAlerjenler] = useState<string[]>([]);
   const [ara, setAra] = useState("");
   const [duzenOverride, setDuzenOverride] = useState<MenuDuzen | null>(null);
   const [paraBirimi, setParaBirimi] = useState<MenuParaBirimi>("TRY");
   const [kvkkModal, setKvkkModal] = useState<"aydinlatma" | "cerez" | null>(null);
   const [oturumSiparisAcik, setOturumSiparisAcik] = useState(true);
+  const [sadakatUye, setSadakatUye] = useState(false);
+  const [kampanyaToast, setKampanyaToast] = useState<string | null>(null);
+  const sonKampanyaId = useRef<string | null>(null);
+
+  const sadakatAktif = Boolean(menu?.sadakat?.aktif);
+  const gununHediyeSet = useMemo(() => {
+    const ids = menu?.sadakat?.gununHediyeUrunIds ?? [];
+    return new Set(ids);
+  }, [menu?.sadakat?.gununHediyeUrunIds]);
+
+  const kampanya = menu?.anlikKampanya ?? null;
+  const kampanyaRozetSet = useMemo(() => {
+    if (!kampanya) return new Set<string>();
+    return kampanyaUrunRozetleri({
+      id: kampanya.id,
+      ad: kampanya.ad,
+      alUrunId: kampanya.alUrunId,
+      alAdet: kampanya.alAdet,
+      hediyeUrunId: kampanya.hediyeUrunId,
+      hediyeAdet: kampanya.hediyeAdet,
+      baslangic: 0,
+      verilenHediyeAdet: 0,
+    });
+  }, [kampanya]);
 
   const paraAyar = menu?.paraBirimi ?? varsayilanParaBirimiAyarlari();
   const fiyatGoster = useCallback(
@@ -143,8 +203,66 @@ export default function MusteriMenuClient({
   }, [yukle]);
 
   useEffect(() => {
+    if (!menu) return;
+    const t = setInterval(() => void yukle(), 8000);
+    return () => clearInterval(t);
+  }, [menu, yukle]);
+
+  useEffect(() => {
+    if (!kampanya) return;
+    if (sonKampanyaId.current && sonKampanyaId.current !== kampanya.id) {
+      setKampanyaToast(`Anlık kampanya: ${kampanya.ad}`);
+    }
+    sonKampanyaId.current = kampanya.id;
+  }, [kampanya]);
+
+  useEffect(() => {
+    if (!kampanyaToast) return;
+    const t = setTimeout(() => setKampanyaToast(null), 6000);
+    return () => clearTimeout(t);
+  }, [kampanyaToast]);
+
+  const canliAktif = Boolean(menu && (oturumSiparisAcik || !menu.masaGuvenlikAktif));
+  const canliYukle = useCallback(
+    (tur: string) => {
+      if (tur === "kampanya_basla") void yukle();
+      if (tur === "menu_guncelle") void yukle();
+    },
+    [yukle],
+  );
+  useMusteriCanli({
+    slug,
+    enabled: canliAktif,
+    onOlay: (olay) => {
+      if (olay.tur === "kampanya_basla") {
+        setKampanyaToast(olay.mesaj ?? `Anlık kampanya: ${olay.ad}`);
+        canliYukle("kampanya_basla");
+      }
+      if (olay.tur === "kampanya_bitir" || olay.tur === "menu_guncelle") {
+        canliYukle(olay.tur);
+      }
+    },
+  });
+
+  useEffect(() => {
+    if (!kampanyaVurguId || !kampanya || kampanya.id !== kampanyaVurguId) return;
+    const hedef = kampanya.alUrunId;
+    requestAnimationFrame(() => {
+      document
+        .querySelector(`[data-urun-id="${hedef}"]`)
+        ?.scrollIntoView({ behavior: "smooth", block: "center" });
+    });
+  }, [kampanyaVurguId, kampanya]);
+
+  useEffect(() => {
     if (menu && !menu.masaGuvenlikAktif) setOturumSiparisAcik(true);
   }, [menu?.masaGuvenlikAktif, menu]);
+
+  useEffect(() => {
+    if (!sadakatAktif) return;
+    const tel = sadakatTelefonOku(slug);
+    if (tel) setSadakatUye(true);
+  }, [sadakatAktif, slug]);
 
   useEffect(() => {
     if (!menu || hata) return;
@@ -202,7 +320,7 @@ export default function MusteriMenuClient({
   const listeUrunler = useMemo(() => {
     if (!menu) return [];
     const q = ara.trim().toLocaleLowerCase("tr-TR");
-    return menu.urunler.filter((u) => {
+    const ham = menu.urunler.filter((u) => {
       if (!q && seciliKategoriId && u.kategoriId !== seciliKategoriId) return false;
       if (urunAlerjenIceriyorMu(u.alerjenler, haricAlerjenler)) return false;
       if (q) {
@@ -212,6 +330,7 @@ export default function MusteriMenuClient({
       }
       return true;
     });
+    return urunleriTukendiSonaSirala(ham);
   }, [menu, seciliKategoriId, haricAlerjenler, ara, dil]);
 
   const listeUrunIds = useMemo(() => listeUrunler.map((u) => u.id), [listeUrunler]);
@@ -231,6 +350,24 @@ export default function MusteriMenuClient({
       ) ?? menu.masalar[0]
     );
   }, [menu, masaParam]);
+
+  const dijitalAdisyonBar = Boolean(
+    menu?.masaGuvenlikAktif &&
+      masa &&
+      siparisIstegi &&
+      menu.siparisAcik &&
+      oturumSiparisAcik,
+  );
+  const dijitalAdisyon = useDijitalAdisyon({
+    slug,
+    masaId: masa?.id,
+    enabled: dijitalAdisyonBar,
+    yenileSayac: adisyonYenile,
+  });
+
+  useEffect(() => {
+    if (adisyonDeepLink && dijitalAdisyonBar) setAdisyonCekmece(true);
+  }, [adisyonDeepLink, dijitalAdisyonBar]);
 
   function kalemAnahtar(k: Pick<SiparisKalemi, "urunId" | "secenekIds" | "secenekOzet">) {
     const ids = (k.secenekIds ?? []).slice().sort().join(",");
@@ -321,6 +458,7 @@ export default function MusteriMenuClient({
       }
       setSepet([]);
       setOnayAcik(false);
+      setAdisyonYenile((n) => n + 1);
       setMesaj(
         dil === "en"
           ? "Order received — kitchen and waiter notified."
@@ -336,16 +474,33 @@ export default function MusteriMenuClient({
     }
   }
 
-  async function cagriGonder(tur: "garson" | "hesap" | "su" | "pecete" | "ek-malzeme") {
+  async function cagriGonder(
+    tur: "garson" | "hesap" | "su" | "pecete" | "ek-malzeme",
+    opts?: { hesapOdeme?: "nakit" | "kart-masa" },
+  ) {
     if (!masa || cagriGonderiliyor) return;
     setCagriGonderiliyor(true);
     setMesaj("");
     try {
-      const apiTur = tur === "su" || tur === "pecete" || tur === "ek-malzeme" ? "garson" : tur;
+      let cagri: string = tur;
+      let cagriAlt: string | undefined;
+      let cagriEtiket: string | undefined;
+      if (tur === "ek-malzeme") {
+        cagri = "garson";
+        cagriAlt = "ek-malzeme";
+        cagriEtiket = uiMetin("ekMalzemeIstendi", dil);
+      }
       const yanit = await fetch(`/api/m/${slug}/siparis`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ masaId: masa.id, cagri: apiTur }),
+        body: JSON.stringify({
+          masaId: masa.id,
+          cagri,
+          cagriAlt,
+          cagriEtiket,
+          hesapOdeme: tur === "hesap" ? opts?.hesapOdeme : undefined,
+          cihazId: masaCihazIdAl(),
+        }),
       });
       const veri = (await yanit.json().catch(() => ({}))) as { hata?: string };
       if (!yanit.ok) {
@@ -403,11 +558,13 @@ export default function MusteriMenuClient({
   const kapakModu = Boolean(kapakUrl);
   const kafeAdi = menu.kafeAdi;
   const guvenlikAktif = Boolean(menu.masaGuvenlikAktif);
+  const adisyonEtiket = menu.adisyonMusteriEtiket?.trim() || "QR Menü";
   const siparisModu =
     siparisIstegi && Boolean(menu.siparisAcik) && (!guvenlikAktif || oturumSiparisAcik);
   const sepetToplam = sepet.reduce((a, k) => a + k.fiyat * k.adet, 0);
   const sepetAdetToplam = sepet.reduce((a, k) => a + k.adet, 0);
   const sepetAcik = siparisModu && sepet.length > 0;
+  const altCubukBosluk = dijitalAdisyonBar || sepetAcik;
 
   async function menuPaylas() {
     const url = typeof window !== "undefined" ? window.location.href : "";
@@ -429,7 +586,7 @@ export default function MusteriMenuClient({
 
   return (
     <div
-      className="min-h-full px-4 pb-8"
+      className={`min-h-full px-4 ${dijitalAdisyonBar ? "pb-28" : "pb-8"}`}
       dir={dilRtlMi(dil) ? "rtl" : "ltr"}
       style={{
         background: tema.zeminRengi,
@@ -451,6 +608,27 @@ export default function MusteriMenuClient({
             donenTokenFromUrl={searchParams.get("donen")}
             onSiparisAcik={setOturumSiparisAcik}
           />
+        </div>
+      ) : null}
+
+      {kampanyaToast ? (
+        <div className="fixed inset-x-0 top-2 z-40 flex justify-center px-4 pointer-events-none">
+          <p className="max-w-md rounded-2xl bg-emerald-700 px-4 py-3 text-center text-sm font-semibold text-white shadow-lg">
+            {kampanyaToast}
+          </p>
+        </div>
+      ) : null}
+
+      {kampanya ? (
+        <div
+          className="mx-auto mb-3 max-w-md rounded-2xl border border-emerald-400/60 bg-emerald-50 px-4 py-3 text-sm shadow-sm"
+          role="status"
+        >
+          <p className="font-semibold text-emerald-950">Anlık kampanya: {kampanya.ad}</p>
+          <p className="mt-1 text-emerald-900/90">
+            {kampanya.alAdet}× {kampanya.alUrunAd} al → {kampanya.hediyeAdet}× {kampanya.hediyeUrunAd}{" "}
+            hediye
+          </p>
         </div>
       ) : null}
 
@@ -733,6 +911,13 @@ export default function MusteriMenuClient({
                   anaRenk={tema.anaRenk}
                   varyant="normal"
                 />
+                <MusteriSadakatModal
+                  slug={slug}
+                  aktif={sadakatAktif}
+                  damgaSayisi={menu.sadakat?.damgaSayisi ?? 10}
+                  kvkkMetin={menu.kvkk?.aydinlatmaMetni}
+                  onKayitli={() => setSadakatUye(true)}
+                />
                 <button
                   type="button"
                   onClick={menuPaylas}
@@ -979,6 +1164,8 @@ export default function MusteriMenuClient({
                   alerjenler: u.alerjenler,
                   kalori: u.kalori,
                   secenekli: Boolean(u.secenekler?.length),
+                  gununHediyesi: sadakatUye && gununHediyeSet.has(u.id),
+                  anlikKampanya: kampanyaRozetSet.has(u.id),
                 }}
                 tema={{
                   anaRenk: tema.anaRenk,
@@ -998,8 +1185,8 @@ export default function MusteriMenuClient({
             ))}
         </ul>
 
-        {siparisModu && masa ? (
-          <div className="mt-6 space-y-2">
+        {siparisModu && masa && !guvenlikAktif ? (
+          <div className="mt-6">
             <button
               type="button"
               onClick={() => setHesapAcik(true)}
@@ -1008,55 +1195,6 @@ export default function MusteriMenuClient({
             >
               {uiMetin("hesapGor", dil)}
             </button>
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                disabled={cagriGonderiliyor}
-                onClick={() => cagriGonder("garson")}
-                className="rounded-full border px-3 py-2.5 text-sm font-semibold disabled:opacity-60"
-                style={{ borderColor: tema.anaRenk + "66", color: tema.anaRenk }}
-              >
-                {uiMetin("garson", dil)}
-              </button>
-              <button
-                type="button"
-                disabled={cagriGonderiliyor}
-                onClick={() => cagriGonder("hesap")}
-                className="rounded-full border px-3 py-2.5 text-sm font-semibold disabled:opacity-60"
-                style={{ borderColor: tema.anaRenk + "66", color: tema.anaRenk }}
-              >
-                {uiMetin("hesap", dil)}
-              </button>
-            </div>
-            <div className="grid grid-cols-3 gap-1.5">
-              <button
-                type="button"
-                disabled={cagriGonderiliyor}
-                onClick={() => cagriGonder("su")}
-                className="rounded-full border px-2 py-2 text-xs font-semibold disabled:opacity-60"
-                style={{ borderColor: tema.anaRenk + "44", color: tema.anaRenk }}
-              >
-                💧 {uiMetin("suIste", dil)}
-              </button>
-              <button
-                type="button"
-                disabled={cagriGonderiliyor}
-                onClick={() => cagriGonder("pecete")}
-                className="rounded-full border px-2 py-2 text-xs font-semibold disabled:opacity-60"
-                style={{ borderColor: tema.anaRenk + "44", color: tema.anaRenk }}
-              >
-                🧻 {uiMetin("peceteIste", dil)}
-              </button>
-              <button
-                type="button"
-                disabled={cagriGonderiliyor}
-                onClick={() => cagriGonder("ek-malzeme")}
-                className="rounded-full border px-2 py-2 text-xs font-semibold disabled:opacity-60"
-                style={{ borderColor: tema.anaRenk + "44", color: tema.anaRenk }}
-              >
-                🍽️ {uiMetin("ekMalzeme", dil)}
-              </button>
-            </div>
           </div>
         ) : null}
 
@@ -1066,6 +1204,11 @@ export default function MusteriMenuClient({
           </p>
         ) : null}
       </div>
+
+      <div className="mx-auto mt-6 max-w-md px-1">
+        <MusteriKampanyaPush slug={slug} kafeAdi={menu.kafeAdi} />
+      </div>
+
       {menu.kvkk ? (
         <footer className="mx-auto mt-6 max-w-lg px-4 pb-6 text-center text-[10px] leading-relaxed text-muted/80">
           <button type="button" className="underline" onClick={() => setKvkkModal("aydinlatma")}>
@@ -1133,7 +1276,113 @@ export default function MusteriMenuClient({
         />
       ) : null}
 
-      {hesapAcik && masa ? (
+      {dijitalAdisyonBar && masa ? (
+        <>
+          <DijitalAdisyonCubugu
+            turSayisi={dijitalAdisyon.veri?.turler.length ?? 0}
+            toplam={dijitalAdisyon.veri?.kalanToplam ?? 0}
+            onAc={() => setAdisyonCekmece(true)}
+            anaRenk={tema.anaRenk}
+            etiket={adisyonEtiket}
+            altSatir={
+              sepet.length > 0
+                ? `Sepette ${sepetAdetToplam} ürün — onaylayınca adisyona düşer`
+                : undefined
+            }
+          />
+          <MusteriAdisyonCekmece
+            acik={adisyonCekmece}
+            onKapat={() => setAdisyonCekmece(false)}
+            slug={slug}
+            masaId={masa.id}
+            masaAd={masaEtiket(masa.ad, dil)}
+            anaRenk={tema.anaRenk}
+            vurguRengi={tema.vurguRengi}
+            dil={dil}
+            veri={dijitalAdisyon.veri}
+            hata={dijitalAdisyon.hata}
+            cihazId={dijitalAdisyon.cihazId}
+            onYenile={dijitalAdisyon.yukle}
+            onOdendi={(toplam) => {
+              setAdisyonYenile((n) => n + 1);
+              setMesaj(`Ödeme alındı · ${formatTl(toplam)}`);
+            }}
+            etiket={adisyonEtiket}
+            onHesapIste={() =>
+              guvenlikAktif ? setHesapTercihAcik(true) : void cagriGonder("hesap")
+            }
+            ustEk={
+              <div
+                className={`mb-4 grid gap-1.5 ${
+                  (menu.musteriCagriButonlari?.length ?? 3) >= 4 ? "grid-cols-2" : "grid-cols-3"
+                }`}
+              >
+                {(menu.musteriCagriButonlari ?? ["su", "pecete", "garson"]).map((id) => (
+                  <MiniCagri
+                    key={id}
+                    disabled={cagriGonderiliyor}
+                    onClick={() => {
+                      if (id === "hesap") {
+                        if (guvenlikAktif) setHesapTercihAcik(true);
+                        else void cagriGonder("hesap");
+                        return;
+                      }
+                      void cagriGonder(id);
+                    }}
+                    label={cagriButonEtiket(id, dil)}
+                    tema={tema.anaRenk}
+                  />
+                ))}
+              </div>
+            }
+          />
+        </>
+      ) : null}
+
+      {hesapTercihAcik && masa ? (
+        <div className="fixed inset-0 z-[80] flex items-end justify-center bg-black/50 p-4 sm:items-center">
+          <div className="w-full max-w-sm rounded-3xl bg-white p-5 shadow-xl">
+            <h3 className="text-lg font-semibold">{uiMetin("hesap", dil)}</h3>
+            <p className="mt-1 text-sm opacity-70">
+              {dil === "en" ? "How would you like to pay?" : "Nasıl ödemek istersiniz?"}
+            </p>
+            <div className="mt-4 grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                disabled={cagriGonderiliyor}
+                className="rounded-full px-4 py-3 text-sm font-semibold text-white disabled:opacity-50"
+                style={{ backgroundColor: tema.anaRenk }}
+                onClick={() => {
+                  setHesapTercihAcik(false);
+                  void cagriGonder("hesap", { hesapOdeme: "nakit" });
+                }}
+              >
+                {dil === "en" ? "Cash" : "Nakit"}
+              </button>
+              <button
+                type="button"
+                disabled={cagriGonderiliyor}
+                className="rounded-full border px-4 py-3 text-sm font-semibold disabled:opacity-50"
+                onClick={() => {
+                  setHesapTercihAcik(false);
+                  void cagriGonder("hesap", { hesapOdeme: "kart-masa" });
+                }}
+              >
+                {dil === "en" ? "Card" : "Kart"}
+              </button>
+            </div>
+            <button
+              type="button"
+              className="mt-3 w-full text-center text-sm underline opacity-70"
+              onClick={() => setHesapTercihAcik(false)}
+            >
+              {dil === "en" ? "Cancel" : "Vazgeç"}
+            </button>
+          </div>
+        </div>
+      ) : null}
+
+      {hesapAcik && masa && !guvenlikAktif ? (
         <HesapOdemeModal
           slug={slug}
           masaId={masa.id}
@@ -1142,16 +1391,9 @@ export default function MusteriMenuClient({
           vurguRengi={tema.vurguRengi}
           kose={tema.kose}
           dil={dil}
+          sadakatTelefon={sadakatAktif ? sadakatTelefonOku(slug) : null}
           onKapat={() => setHesapAcik(false)}
-          onOdendi={(toplam) => {
-            setMesaj(
-              dil === "en"
-                ? `Paid ${formatTl(toplam)} — thank you!`
-                : dil === "tr"
-                  ? `Ödeme alındı · ${formatTl(toplam)}`
-                  : uiMetin("odemeBasarili", dil),
-            );
-          }}
+          onOdendi={(toplam) => setMesaj(`Ödeme alındı · ${formatTl(toplam)}`)}
           onHesapIste={() => {
             setHesapAcik(false);
             void cagriGonder("hesap");
@@ -1159,5 +1401,38 @@ export default function MusteriMenuClient({
         />
       ) : null}
     </div>
+  );
+}
+
+function cagriButonEtiket(id: import("@/lib/masa-oturum-client").MusteriCagriButonId, dil: MenuDil) {
+  if (id === "su") return uiMetin("suIste", dil);
+  if (id === "pecete") return uiMetin("peceteIste", dil);
+  if (id === "garson") return uiMetin("garson", dil);
+  if (id === "hesap") return uiMetin("hesap", dil);
+  if (id === "ek-malzeme") return uiMetin("ekMalzemeIstendi", dil);
+  return id;
+}
+
+function MiniCagri({
+  disabled,
+  onClick,
+  label,
+  tema,
+}: {
+  disabled: boolean;
+  onClick: () => void;
+  label: string;
+  tema: string;
+}) {
+  return (
+    <button
+      type="button"
+      disabled={disabled}
+      onClick={() => void onClick()}
+      className="rounded-full border px-2 py-2 text-[11px] font-semibold disabled:opacity-60"
+      style={{ borderColor: tema + "44", color: tema }}
+    >
+      {label}
+    </button>
   );
 }

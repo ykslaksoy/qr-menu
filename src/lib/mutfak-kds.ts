@@ -17,7 +17,7 @@ export function kdsSiparisMi(s: Siparis) {
 
 export function kdsDurumEtiket(d: SiparisDurum) {
   if (d === "yeni") return "Yeni";
-  if (d === "mutfak") return "Mutfakta";
+  if (d === "mutfak") return "Hazırlanıyor";
   if (d === "hazir") return "Hazır";
   if (d === "servis") return "Servis";
   return d;
@@ -42,6 +42,11 @@ function kategoriAd(isletme: Isletme, urunId: string) {
 
 /** Ürün kategorisinden KDS istasyonu (bar / mutfak / tatlı). */
 export function kalemIstasyon(isletme: Isletme, urunId: string): Exclude<KdsIstasyon, "tumu"> {
+  const urun = isletme.urunler.find((u) => u.id === urunId);
+  const panelMap = isletme.masaGuvenlik?.kdsKategoriIstasyon;
+  if (urun?.kategoriId && panelMap?.[urun.kategoriId]) {
+    return panelMap[urun.kategoriId];
+  }
   const ad = kategoriAd(isletme, urunId).toLocaleLowerCase("tr-TR");
   if (/içecek|icecek|kahve|çay|cay|bar|soğuk|soguk|smoothie|milkshake/.test(ad)) return "bar";
   if (/tatlı|tatli|dessert|pasta|waffle/.test(ad)) return "tatli";

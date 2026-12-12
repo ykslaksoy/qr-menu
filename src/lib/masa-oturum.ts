@@ -371,12 +371,46 @@ export function masaPinDene(
   return { isletme: guncel, sonuc: { durum: "tamam" } };
 }
 
+function talepBul(m: MasaOturumKayit, cihazId: string) {
+  return m.bekleyenTalepler.find((t) => t.cihazId === cihazId);
+}
+
+export function masaTalepUstlen(
+  isletme: Isletme,
+  masaId: string,
+  cihazId: string,
+  garson: { id: string; ad: string },
+): { isletme: Isletme; hata?: string } {
+  let m = bekleyenTemizle(masaKayit(isletme, masaId));
+  const talep = talepBul(m, cihazId);
+  if (!talep) return { isletme, hata: "Talep bulunamadı" };
+  if (talep.ustlenen && talep.ustlenen.garsonId !== garson.id) {
+    return { isletme, hata: `${talep.ustlenen.garsonAd} üstlendi` };
+  }
+  if (talep.ustlenen?.garsonId === garson.id) {
+    return { isletme };
+  }
+  const ustlenen = { garsonId: garson.id, garsonAd: garson.ad, iso: simdiIso() };
+  m.bekleyenTalepler = m.bekleyenTalepler.map((t) =>
+    t.cihazId === cihazId ? { ...t, ustlenen } : t,
+  );
+  return { isletme: guncelleMasa(isletme, masaId, m) };
+}
+
 export function masaGarsonCihazOnayla(
   isletme: Isletme,
   masaId: string,
   cihazId: string,
+  garson?: { id: string; ad: string },
 ): Isletme {
   let m = bekleyenTemizle(masaKayit(isletme, masaId));
+  const talep = talepBul(m, cihazId);
+  if (talep?.ustlenen && garson && talep.ustlenen.garsonId !== garson.id) {
+    return isletme;
+  }
+  if (garson && talep && !talep.ustlenen) {
+    talep.ustlenen = { garsonId: garson.id, garsonAd: garson.ad, iso: simdiIso() };
+  }
   if (m.durum === "kapali" || m.durum === "bekleyen_siparis") {
     return masaOturumAc(isletme, masaId, cihazId);
   }
@@ -403,8 +437,13 @@ export function masaGarsonTalepReddet(
   isletme: Isletme,
   masaId: string,
   cihazId: string,
+  garson?: { id: string; ad: string },
 ): Isletme {
   let m = bekleyenTemizle(masaKayit(isletme, masaId));
+  const talep = talepBul(m, cihazId);
+  if (talep?.ustlenen && garson && talep.ustlenen.garsonId !== garson.id) {
+    return isletme;
+  }
   m.bekleyenTalepler = m.bekleyenTalepler.filter((t) => t.cihazId !== cihazId);
   if (m.durum === "bekleyen_siparis" && m.bekleyenTalepler.length === 0) {
     const bekleyenSiparis = Object.values(m.cihazlar).some((c) => c.onaylandi);
@@ -611,6 +650,94 @@ export function masaOturumBakim(isletme: Isletme): Isletme {
   return guncel;
 }
 
+/** Müşteri çağrısı — cihaz başına dakika limiti. */
+export function masaCagriRateLimit(
+  isletme: Isletme,
+  cihazId: string,
+  simdi = Date.now(),
+): boolean {
+  const limit = masaGuvenlikAl(isletme).cagriDakikaLimit ?? 2;
+  const bas = simdi - 60_000;
+  const sayi = isletme.siparisler.filter(
+    (s) =>
+      (s.tur === "garson" || s.tur === "hesap") &&
+      s.kaynakCihazId === cihazId &&
+      s.olusturulma >= bas &&
+      !["iptal", "odendi"].includes(s.durum),
+  ).length;
+  return sayi < limit;
+}
+
+const AKTIF_SIPARIS_DURUMLARI = new Set(["yeni", "mutfak", "hazir", "servis"]);
+
+function aktifSiparisTasi(
+  isletme: Isletme,
+  kaynakMasaId: string,
+  hedefMasaId: string,
+  hedefAd: string,
+): Isletme {
+  return {
+    ...isletme,
+    siparisler: isletme.siparisler.map((s) => {
+      if (s.masaId !== kaynakMasaId || ["iptal", "odendi"].includes(s.durum)) return s;
+      const cagri = s.tur === "garson" || s.tur === "hesap";
+      const siparis = !s.tur || s.tur === "siparis";
+      if (!cagri && !siparis) return s;
+      if (siparis && !AKTIF_SIPARIS_DURUMLARI.has(s.durum)) return s;
+      return { ...s, masaId: hedefMasaId, masaAd: hedefAd };
+    }),
+  };
+}
+
+/** Masa oturumu + tüm aktif siparişleri kaynak → hedef taşır. */
+export function masaOturumVeSiparisTasi(
+  isletme: Isletme,
+  kaynakMasaId: string,
+  hedefMasaId: string,
+): { isletme: Isletme; hata?: string } {
+  if (kaynakMasaId === hedefMasaId) return { isletme };
+  const hedefMasa = isletme.masalar.find((m) => m.id === hedefMasaId);
+  if (!hedefMasa) return { isletme, hata: "Hedef masa bulunamadı" };
+
+  let g = aktifSiparisTasi(isletme, kaynakMasaId, hedefMasaId, hedefMasa.ad);
+  const guv = masaGuvenlikAl(g);
+  if (!guv.aktif) return { isletme: g };
+
+  const kaynak = bekleyenTemizle(masaKayit(g, kaynakMasaId));
+  if (kaynak.durum === "kapali" && kaynak.bekleyenTalepler.length === 0) {
+    return { isletme: g };
+  }
+
+  const hedef = bekleyenTemizle(masaKayit(g, hedefMasaId));
+  if (hedef.durum === "kapali" || hedef.durum === "bekleyen_siparis") {
+    g = guncelleMasa(g, hedefMasaId, { ...kaynak });
+  } else {
+    const birlesik: MasaOturumKayit = {
+      ...hedef,
+      cihazlar: { ...hedef.cihazlar, ...kaynak.cihazlar },
+      bekleyenTalepler: [...hedef.bekleyenTalepler, ...kaynak.bekleyenTalepler],
+      sonAktiviteIso: simdiIso(),
+    };
+    g = guncelleMasa(g, hedefMasaId, birlesik);
+  }
+  g = masaOturumKapat(g, kaynakMasaId);
+  return { isletme: g };
+}
+
+/** İki masanın oturumunu ve aktif siparişlerini hedef masada birleştirir (kaynak boşalır). */
+export function masaOturumBirlestir(
+  isletme: Isletme,
+  kaynakMasaId: string,
+  hedefMasaId: string,
+): { isletme: Isletme; hata?: string } {
+  if (kaynakMasaId === hedefMasaId) return { isletme, hata: "Aynı masa" };
+  const hedefMasa = isletme.masalar.find((m) => m.id === hedefMasaId);
+  if (!hedefMasa) return { isletme, hata: "Hedef masa bulunamadı" };
+
+  const tasi = masaOturumVeSiparisTasi(isletme, kaynakMasaId, hedefMasaId);
+  return tasi;
+}
+
 export function garsonBekleyenTalepler(isletme: Isletme) {
   const g = masaGuvenlikAl(isletme);
   const liste: {
@@ -620,6 +747,8 @@ export function garsonBekleyenTalepler(isletme: Isletme) {
     tur: BekleyenTalepTur;
     mesaj: string;
     sonKullanmaIso: string;
+    ustlenenGarsonId: string | null;
+    ustlenenGarsonAd: string | null;
   }[] = [];
   for (const masa of isletme.masalar) {
     const m = bekleyenTemizle(g.masalar[masa.id] ?? masaKayit(isletme, masa.id));
@@ -637,6 +766,8 @@ export function garsonBekleyenTalepler(isletme: Isletme) {
         tur: t.tur,
         mesaj,
         sonKullanmaIso: t.sonKullanmaIso,
+        ustlenenGarsonId: t.ustlenen?.garsonId ?? null,
+        ustlenenGarsonAd: t.ustlenen?.garsonAd ?? null,
       });
     }
   }

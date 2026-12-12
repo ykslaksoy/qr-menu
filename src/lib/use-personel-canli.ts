@@ -38,7 +38,8 @@ export function usePersonelCanli({ slug, enabled = true, onOlay, onBildirim }: O
             olay.tur === "siparis" ||
             olay.tur === "cagri" ||
             olay.tur === "hazir" ||
-            olay.tur === "masa_talep"
+            olay.tur === "masa_talep" ||
+            olay.tur === "adisyon_itiraz"
           ) {
             siparisBipCal();
             const mesaj =
@@ -48,7 +49,9 @@ export function usePersonelCanli({ slug, enabled = true, onOlay, onBildirim }: O
                   ? `${olay.masaAd ?? "Masa"} hazır`
                   : olay.tur === "masa_talep"
                     ? `${olay.masaAd ?? "Masa"} masa talebi`
-                    : `${olay.masaAd ?? "Masa"} yeni sipariş`;
+                    : olay.tur === "adisyon_itiraz"
+                      ? `${olay.masaAd ?? "Masa"} — adisyon itirazı`
+                      : `${olay.masaAd ?? "Masa"} yeni sipariş`;
             onBildirimRef.current?.(mesaj, olay.tur);
 
             if (document.visibilityState === "hidden" && "Notification" in window) {

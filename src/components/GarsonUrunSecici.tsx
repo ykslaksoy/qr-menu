@@ -4,16 +4,19 @@ import { useMemo, useState } from "react";
 import { formatTl } from "@/lib/abonelik";
 import { UrunSecenekModal } from "@/components/UrunSecenekModal";
 import { urunuZenginlestir } from "@/lib/urun-secenekleri";
-import { stokAlternatifleriBul, type AlternatifUrun } from "@/lib/stok-alternatif";
-import { urunTukendiMi, type Kategori, type SiparisKalemi, type Urun } from "@/lib/store";
+import { urunTukendiMi, urunleriTukendiSonaSirala, type Kategori, type SiparisKalemi, type Urun } from "@/lib/store";
+import { urunTukendiSunucu } from "@/lib/urun-tukendi-client";
 
 type Props = {
   kategoriler: Kategori[];
   urunler: Urun[];
+  slug?: string;
   disabled?: boolean;
   anaRenk?: string;
   vurguRengi?: string;
   onEkle: (kalemler: SiparisKalemi[]) => void;
+  /** Tükendi değişince menüyü yenile (garson /g) */
+  onMenuYenile?: () => void | Promise<void>;
 };
 
 function kalemAnahtar(k: Pick<SiparisKalemi, "urunId" | "secenekIds" | "secenekOzet">) {
@@ -24,16 +27,17 @@ function kalemAnahtar(k: Pick<SiparisKalemi, "urunId" | "secenekIds" | "secenekO
 export function GarsonUrunSecici({
   kategoriler,
   urunler,
+  slug,
   disabled,
   anaRenk = "#1f6f5b",
   vurguRengi = "#c45c26",
   onEkle,
+  onMenuYenile,
 }: Props) {
   const [arama, setArama] = useState("");
   const [aktifKat, setAktifKat] = useState<string | "tumu">("tumu");
   const [sepet, setSepet] = useState<SiparisKalemi[]>([]);
   const [secenekUrun, setSecenekUrun] = useState<Urun | null>(null);
-  const [tukenenId, setTukenenId] = useState<string | null>(null);
 
   const siraliKat = useMemo(
     () => [...kategoriler].sort((a, b) => a.sira - b.sira),
@@ -44,12 +48,22 @@ export function GarsonUrunSecici({
 
   const filtreli = useMemo(() => {
     const q = arama.trim().toLocaleLowerCase("tr-TR");
-    return zenginUrunler.filter((u) => {
+    const ham = zenginUrunler.filter((u) => {
       if (aktifKat !== "tumu" && u.kategoriId !== aktifKat) return false;
       if (!q) return true;
       return u.ad.toLocaleLowerCase("tr-TR").includes(q);
     });
+    return urunleriTukendiSonaSirala(ham);
   }, [zenginUrunler, aktifKat, arama]);
+
+  async function tukendiDegistir(e: React.MouseEvent, u: Urun) {
+    e.stopPropagation();
+    if (!slug || disabled) return;
+    const hedef = !urunTukendiMi(u);
+    const sonuc = await urunTukendiSunucu(slug, u.id, hedef);
+    if (!sonuc.ok) return;
+    await onMenuYenile?.();
+  }
 
   function kalemEkle(kalem: SiparisKalemi) {
     setSepet((onceki) => {
@@ -64,22 +78,8 @@ export function GarsonUrunSecici({
     });
   }
 
-  function alternatifEkle(alt: AlternatifUrun) {
-    const tam = zenginUrunler.find((u) => u.id === alt.id);
-    if (tam) {
-      sepeteEkle(tam);
-    } else {
-      kalemEkle({ urunId: alt.id, ad: alt.ad, fiyat: alt.fiyat, adet: 1 });
-    }
-    setTukenenId(null);
-  }
-
   function sepeteEkle(urun: Urun) {
-    if (urunTukendiMi(urun)) {
-      setTukenenId((onceki) => (onceki === urun.id ? null : urun.id));
-      return;
-    }
-    setTukenenId(null);
+    if (urunTukendiMi(urun)) return;
     if (urun.secenekler?.length) {
       setSecenekUrun(urun);
       return;
@@ -140,19 +140,15 @@ export function GarsonUrunSecici({
             const sepetAdet = sepet
               .filter((k) => k.urunId === u.id)
               .reduce((a, k) => a + k.adet, 0);
-            const alternatifler =
-              tukendi && tukenenId === u.id
-                ? stokAlternatifleriBul(u.ad, urunler, u.id, u.kategoriId)
-                : [];
             return (
               <li key={u.id}>
                 <button
                   type="button"
-                  disabled={disabled}
+                  disabled={disabled || tukendi}
                   onClick={() => sepeteEkle(u)}
                   className={`flex w-full items-center justify-between gap-2 rounded-xl border px-3 py-2.5 text-left text-sm transition ${
                     tukendi
-                      ? "border-amber-200 bg-amber-50/60 opacity-90"
+                      ? "pointer-events-none border-line opacity-45 grayscale-[0.25]"
                       : "border-line hover:border-brand/40 active:scale-[0.99]"
                   }`}
                 >
@@ -164,10 +160,26 @@ export function GarsonUrunSecici({
                       </span>
                     ) : null}
                     {tukendi ? (
-                      <span className="ml-2 text-xs text-amber-700">Tükendi</span>
+                      <span className="ml-2 rounded-full bg-black/10 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide">
+                        Tükendi
+                      </span>
                     ) : null}
                   </span>
-                  <span className="flex shrink-0 items-center gap-2">
+                  <span className="flex shrink-0 items-center gap-2 pointer-events-auto">
+                    {slug ? (
+                      <button
+                        type="button"
+                        disabled={disabled}
+                        onClick={(e) => void tukendiDegistir(e, u)}
+                        className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                          tukendi
+                            ? "border border-emerald-400 text-emerald-800"
+                            : "border border-red-300 text-red-800"
+                        }`}
+                      >
+                        {tukendi ? "Aç" : "Tükendi"}
+                      </button>
+                    ) : null}
                     {sepetAdet > 0 ? (
                       <span className="rounded-full bg-brand/15 px-2 py-0.5 text-xs font-semibold text-brand-dark">
                         {sepetAdet}
@@ -176,28 +188,6 @@ export function GarsonUrunSecici({
                     <span className="text-muted">{formatTl(u.fiyat)}</span>
                   </span>
                 </button>
-                {alternatifler.length > 0 ? (
-                  <div className="mt-1.5 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2">
-                    <p className="text-[11px] font-medium text-amber-900">
-                      Alternatif öneriler
-                    </p>
-                    <div className="mt-1.5 flex flex-wrap gap-1.5">
-                      {alternatifler.map((a) => (
-                        <button
-                          key={a.id}
-                          type="button"
-                          disabled={disabled}
-                          onClick={() => alternatifEkle(a)}
-                          className="rounded-full border border-amber-300 bg-white px-2.5 py-1 text-xs font-medium text-amber-950 disabled:opacity-50"
-                        >
-                          {a.ad} · {formatTl(a.fiyat)}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                ) : tukendi && tukenenId === u.id ? (
-                  <p className="mt-1.5 px-1 text-xs text-muted">Uygun alternatif yok</p>
-                ) : null}
               </li>
             );
           })

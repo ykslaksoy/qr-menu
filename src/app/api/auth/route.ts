@@ -239,7 +239,15 @@ export async function PUT(req: Request) {
   // Siparişleri istemci gövdesinden alma — taze DB kaydı (deneme siparişleri silinmesin)
   const taze = await prisma.isletme.findUnique({ where: { id: efektif.kayit.id } });
   const mevcut = taze ? isletmeVeriParse(taze.veri) : efektif.isletme;
-  const birlesik = { ...isletme, abonelik: mevcut.abonelik, siparisler: mevcut.siparisler };
+  const birlesik = {
+    ...isletme,
+    abonelik: mevcut.abonelik,
+    siparisler: mevcut.siparisler,
+    sadakatUyeler: mevcut.sadakatUyeler ?? isletme.sadakatUyeler,
+    pushAboneler: mevcut.pushAboneler ?? isletme.pushAboneler,
+    kampanyaPushGunluk: mevcut.kampanyaPushGunluk ?? isletme.kampanyaPushGunluk,
+    anlikKampanya: mevcut.anlikKampanya ?? isletme.anlikKampanya,
+  };
   const planId = efektifPlanId(birlesik);
   const uyumluTema = temaKaydetIzinli(planId, mevcut.tema, isletme.tema);
   const kaydedilecek = isletmePlanaUyum({
