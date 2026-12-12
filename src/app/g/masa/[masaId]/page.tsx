@@ -16,6 +16,7 @@ import { adisyonCanliPdfIndir, adisyonCanliPdfYazdir } from "@/lib/adisyon-baski
 import { efektifPlanId, ozellikAcikMiIsletme } from "@/lib/plan-kilit";
 import type { SesliKalem } from "@/lib/sesli-siparis-parser";
 import { dakikaOnce } from "@/lib/garson-istasyon";
+import { masaGuvenlikAl, masaYeniCihazMi } from "@/lib/masa-oturum-client";
 import {
   adisyonAraToplam,
   adisyonIndirim,
@@ -273,6 +274,19 @@ export default function GarsonMasaAdisyonPage() {
 
   const aktifUrunler = isletme.urunler.filter((u) => u.aktif);
   const pdfVeri = pdfOpts();
+  const masaGuv = masaGuvenlikAl(isletme).aktif;
+  const yeniCihaz =
+    adisyon?.kaynakCihazId && masaYeniCihazMi(isletme, masaId, adisyon.kaynakCihazId);
+
+  async function masaOturumIslem(islem: string) {
+    if (!isletme) return;
+    await fetch(`/api/m/${isletme.slug}/masa-oturum`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ islem, masaId }),
+    });
+    await yukle();
+  }
 
   return (
     <div className="sofra-mesh min-h-full pb-24">
@@ -290,8 +304,54 @@ export default function GarsonMasaAdisyonPage() {
               {adisyon ? ` · ${dakikaOnce(adisyon.olusturulma)}` : ""}
             </p>
             <h1 className="font-[family-name:var(--font-baslik)] text-xl font-semibold">{masa.ad}</h1>
+            {yeniCihaz ? (
+              <span className="mt-1 inline-block rounded-full bg-amber-200 px-2 py-0.5 text-[10px] font-bold uppercase text-amber-950">
+                Yeni cihaz
+              </span>
+            ) : null}
           </div>
         </div>
+        {masaGuv ? (
+          <div className="mx-auto mt-3 flex max-w-lg flex-wrap gap-2">
+            <button
+              type="button"
+              className="rounded-full border border-line px-3 py-1 text-xs font-semibold"
+              onClick={() => void masaOturumIslem("hesap-yeniden-ac")}
+            >
+              Siparişe yeniden aç
+            </button>
+            <button
+              type="button"
+              className="rounded-full bg-stone-800 px-3 py-1 text-xs font-semibold text-white"
+              onClick={() => {
+                if (confirm("Masa boşaltılsın mı? Tüm oturum kodları geçersiz olur.")) {
+                  void masaOturumIslem("garson-kapat");
+                }
+              }}
+            >
+              Masayı boşalt
+            </button>
+            {yeniCihaz && adisyon?.kaynakCihazId ? (
+              <button
+                type="button"
+                className="rounded-full border border-amber-400 px-3 py-1 text-xs font-semibold text-amber-900"
+                onClick={() =>
+                  void fetch(`/api/m/${isletme.slug}/masa-oturum`, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                      islem: "yeni-cihaz-temizle",
+                      masaId,
+                      cihazId: adisyon.kaynakCihazId,
+                    }),
+                  }).then(() => yukle())
+                }
+              >
+                Yeni cihaz rozeti kaldır
+              </button>
+            ) : null}
+          </div>
+        ) : null}
       </header>
 
       <main className="mx-auto max-w-lg space-y-4 px-4 py-6">

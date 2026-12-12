@@ -200,7 +200,20 @@ async function main() {
     data: { menuSlug: "cafe-ada" },
   });
 
-  const isletmeVeri = havannaDemoMenusu(menu(kafeAdi, slug, 0));
+  const isletmeVeri = {
+    ...havannaDemoMenusu(menu(kafeAdi, slug, 0)),
+    masaGuvenlik: {
+      aktif: true,
+      guvenlikModu: "garson_onay" as const,
+      bekleyenSuresiDk: 5,
+      hareketsizlikSaat: 2,
+      ilkSiparisDk: 30,
+      masaEkraniAktif: true,
+      donenQrOnayAtla: false,
+      masalar: {},
+      taramaLog: [],
+    },
+  };
   const subeUser = await prisma.user.create({
     data: {
       email,

@@ -46,19 +46,43 @@ export default function GarsonPage() {
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const masaGuvenlik = isletme ? masaGuvenlikAl(isletme).aktif : false;
+  type MasaTalep = {
+    masaId: string;
+    masaAd: string;
+    cihazId: string;
+    mesaj: string;
+    tur: string;
+  };
+  const [talepler, setTalepler] = useState<MasaTalep[]>([]);
+
+  const talepleriYukle = useCallback(async () => {
+    if (!isletme || !masaGuvenlik) return;
+    const r = await fetch(`/api/m/${isletme.slug}/masa-oturum?garson=1`);
+    if (!r.ok) return;
+    const veri = (await r.json()) as { talepler?: MasaTalep[] };
+    setTalepler(veri.talepler ?? []);
+  }, [isletme, masaGuvenlik]);
+
+  const masaOturumApi = useCallback(
+    async (islem: string, masaId: string, cihazId?: string) => {
+      if (!isletme) return;
+      await fetch(`/api/m/${isletme.slug}/masa-oturum`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ islem, masaId, cihazId }),
+      });
+      await talepleriYukle();
+      await yenile();
+    },
+    [isletme, yenile, talepleriYukle],
+  );
 
   const masaQrAc = useCallback(
     async (masaId: string) => {
-      if (!isletme) return;
-      await fetch(`/api/m/${isletme.slug}/masa-guvenlik`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ islem: "garson-ac", masaId }),
-      });
-      setToast("Masa QR siparişe açıldı");
-      await yenile();
+      await masaOturumApi("garson-ac", masaId);
+      setToast("Masa oturumu açıldı");
     },
-    [isletme, yenile],
+    [masaOturumApi],
   );
 
   const yukle = useCallback(async () => {
@@ -71,8 +95,14 @@ export default function GarsonPage() {
     slug: isletme?.slug,
     enabled: Boolean(isletme),
     onOlay: (olay) => {
-      if (olay.tur === "siparis" || olay.tur === "cagri" || olay.tur === "hazir") {
+      if (
+        olay.tur === "siparis" ||
+        olay.tur === "cagri" ||
+        olay.tur === "hazir" ||
+        olay.tur === "masa_talep"
+      ) {
         void yenile();
+        if (olay.tur === "masa_talep") void talepleriYukle();
       }
     },
     onBildirim: (mesaj) => {
@@ -85,9 +115,13 @@ export default function GarsonPage() {
   useEffect(() => {
     if (!isletme) return;
     yukle();
-    const t = setInterval(yukle, 8000);
+    void talepleriYukle();
+    const t = setInterval(() => {
+      void yukle();
+      void talepleriYukle();
+    }, 8000);
     return () => clearInterval(t);
-  }, [isletme, yukle]);
+  }, [isletme, yukle, talepleriYukle]);
 
   useEffect(() => {
     const t = setInterval(() => setSimdi(Date.now()), 30_000);
@@ -199,6 +233,43 @@ export default function GarsonPage() {
           <OzetKart etiket="Çağrı" deger={String(ozet.cagri)} vurgu={ozet.cagri > 0} />
           <OzetKart etiket="Hazır / mutfak" deger={`${ozet.hazir} / ${ozet.mutfak}`} vurgu={ozet.hazir > 0} />
         </section>
+
+        {masaGuvenlik && talepler.length > 0 ? (
+          <section className="rounded-2xl border border-sky-300/70 bg-sky-50 p-4">
+            <h2 className="text-sm font-semibold uppercase tracking-wide text-sky-900">
+              Masa talepleri ({talepler.length})
+            </h2>
+            <ul className="mt-3 space-y-2">
+              {talepler.map((t) => (
+                <li
+                  key={`${t.masaId}-${t.cihazId}-${t.tur}`}
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-sky-200 bg-white px-3 py-2.5 text-sm"
+                >
+                  <span className="font-medium">{t.mesaj}</span>
+                  <span className="flex gap-2">
+                    <button
+                      type="button"
+                      className="rounded-full bg-brand px-3 py-1 text-xs font-semibold text-white"
+                      onClick={() => {
+                        void masaOturumApi("garson-onay", t.masaId, t.cihazId);
+                        setToast("Onaylandı");
+                      }}
+                    >
+                      Onayla
+                    </button>
+                    <button
+                      type="button"
+                      className="rounded-full border border-line px-3 py-1 text-xs font-semibold"
+                      onClick={() => void masaOturumApi("garson-red", t.masaId, t.cihazId)}
+                    >
+                      Reddet
+                    </button>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ) : null}
 
         {cagrilar.length > 0 ? (
           <section className="rounded-2xl border border-amber-300/70 bg-amber-50 p-4">

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { isletmeSlugIleGetir } from "@/lib/auth-server";
 import { menuPlanBilgi } from "@/lib/plan-kilit";
 import { varsayilanParaBirimiAyarlari } from "@/lib/para-birimi";
+import { masaGuvenlikAl } from "@/lib/masa-oturum";
 import { kvkkBirlestir } from "@/lib/kvkk-sablonlari";
 
 type Params = { params: Promise<{ slug: string }> };
@@ -27,6 +28,7 @@ export async function GET(_req: Request, { params }: Params) {
     odemePlanId: plan.odemePlanId,
     filigran: plan.filigran,
     siparisAcik: plan.siparisAcik,
+    masaGuvenlikAktif: masaGuvenlikAl(isletme).aktif,
     adetAlti: plan.adetAlti,
     paraBirimi: isletme.paraBirimi ?? varsayilanParaBirimiAyarlari(),
     kvkk: (() => {

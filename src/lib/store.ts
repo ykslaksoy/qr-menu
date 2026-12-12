@@ -161,6 +161,8 @@ export type Siparis = {
   indirimTl?: number;
   /** Kısmi / karışık kasa tahsilatı */
   odemeler?: KasaOdeme[];
+  /** QR müşteri cihazı — garson «yeni cihaz» rozeti */
+  kaynakCihazId?: string;
 };
 
 export type Abonelik = {
@@ -222,7 +224,7 @@ export type Isletme = {
   paraBirimi?: ParaBirimiAyarlari;
   kvkk?: KvkkAyarlari;
   /** Masa QR siparişi: garson açar, ilk cihaz bağlanır, yabancı cihaz onay bekler */
-  masaGuvenlik?: import("@/lib/masa-guvenlik").MasaGuvenlikAyarlari;
+  masaGuvenlik?: import("@/lib/masa-oturum").MasaGuvenlikAyarlari;
 };
 
 const STORAGE_KEY = "sofra-isletme-v2";
@@ -556,13 +558,23 @@ export function adisyonaKalemEkle(
   masaId: string,
   kalemler: SiparisKalemi[],
   siparisId?: string,
+  opts?: { kaynakCihazId?: string },
 ): Isletme {
   const acik = siparisId
     ? isletme.siparisler.find((s) => s.id === siparisId && siparisAktifMi(s))
     : isletme.siparisler.find((s) => s.masaId === masaId && siparisAktifMi(s));
 
   if (!acik) {
-    return siparisOlustur(isletme, masaId, kalemler);
+    const yeni = siparisOlustur(isletme, masaId, kalemler);
+    if (!opts?.kaynakCihazId) return yeni;
+    const son = yeni.siparisler[0];
+    if (!son) return yeni;
+    return {
+      ...yeni,
+      siparisler: yeni.siparisler.map((s) =>
+        s.id === son.id ? { ...s, kaynakCihazId: opts.kaynakCihazId } : s,
+      ),
+    };
   }
 
   const birlesik = [...acik.kalemler];
@@ -585,7 +597,14 @@ export function adisyonaKalemEkle(
   sonraki = {
     ...sonraki,
     siparisler: sonraki.siparisler.map((s) =>
-      s.id === acik.id ? { ...s, kalemler: birlesik, durum } : s,
+      s.id === acik.id
+        ? {
+            ...s,
+            kalemler: birlesik,
+            durum,
+            kaynakCihazId: opts?.kaynakCihazId ?? s.kaynakCihazId,
+          }
+        : s,
     ),
   };
   return sonraki;

@@ -39,6 +39,8 @@ import {
   alerjenKisaCevir,
   type MenuDil,
 } from "@/lib/menu-dil";
+import { MusteriMasaOturum } from "@/components/MusteriMasaOturum";
+import { masaCihazIdAl } from "@/lib/use-masa-cihaz";
 import { urunTukendiMi, type Kategori, type Masa, type PlanId, type SiparisKalemi, type TemaAyar, type Urun } from "@/lib/store";
 
 type MenuVeri = {
@@ -53,6 +55,7 @@ type MenuVeri = {
   planId?: PlanId;
   filigran?: boolean;
   siparisAcik?: boolean;
+  masaGuvenlikAktif?: boolean;
   adetAlti?: {
     aktif: boolean;
     limit: number;
@@ -103,6 +106,7 @@ export default function MusteriMenuClient({
   const [duzenOverride, setDuzenOverride] = useState<MenuDuzen | null>(null);
   const [paraBirimi, setParaBirimi] = useState<MenuParaBirimi>("TRY");
   const [kvkkModal, setKvkkModal] = useState<"aydinlatma" | "cerez" | null>(null);
+  const [oturumSiparisAcik, setOturumSiparisAcik] = useState(true);
 
   const paraAyar = menu?.paraBirimi ?? varsayilanParaBirimiAyarlari();
   const fiyatGoster = useCallback(
@@ -137,6 +141,10 @@ export default function MusteriMenuClient({
     // SSR veri varken sessizce yenile; yoksa hemen yükle
     yukle();
   }, [yukle]);
+
+  useEffect(() => {
+    if (menu && !menu.masaGuvenlikAktif) setOturumSiparisAcik(true);
+  }, [menu?.masaGuvenlikAktif, menu]);
 
   useEffect(() => {
     if (!menu || hata) return;
@@ -303,7 +311,7 @@ export default function MusteriMenuClient({
       const yanit = await fetch(`/api/m/${slug}/siparis`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ masaId: masa.id, kalemler: sepet }),
+        body: JSON.stringify({ masaId: masa.id, kalemler: sepet, cihazId: masaCihazIdAl() }),
       });
       const veri = (await yanit.json().catch(() => ({}))) as { hata?: string };
       if (!yanit.ok) {
@@ -394,7 +402,9 @@ export default function MusteriMenuClient({
     (izgara || duzen === "photo-hero" ? "/gorseller/foto/kapak-cafe.jpg" : null);
   const kapakModu = Boolean(kapakUrl);
   const kafeAdi = menu.kafeAdi;
-  const siparisModu = siparisIstegi && Boolean(menu.siparisAcik);
+  const guvenlikAktif = Boolean(menu.masaGuvenlikAktif);
+  const siparisModu =
+    siparisIstegi && Boolean(menu.siparisAcik) && (!guvenlikAktif || oturumSiparisAcik);
   const sepetToplam = sepet.reduce((a, k) => a + k.fiyat * k.adet, 0);
   const sepetAdetToplam = sepet.reduce((a, k) => a + k.adet, 0);
   const sepetAcik = siparisModu && sepet.length > 0;
@@ -428,6 +438,21 @@ export default function MusteriMenuClient({
       }}
     >
       <MenuReferansKaydet slug={slug} />
+
+      {siparisIstegi && masa && guvenlikAktif ? (
+        <div className="mx-auto max-w-md pt-2">
+          <MusteriMasaOturum
+            slug={slug}
+            masaId={masa.id}
+            masaAd={masaEtiket(masa.ad, dil)}
+            anaRenk={tema.anaRenk}
+            guvenlikAktif
+            katilTokenFromUrl={searchParams.get("katil")}
+            donenTokenFromUrl={searchParams.get("donen")}
+            onSiparisAcik={setOturumSiparisAcik}
+          />
+        </div>
+      ) : null}
 
       {sepetAcik ? (
         <div

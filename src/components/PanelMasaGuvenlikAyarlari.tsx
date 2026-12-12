@@ -1,7 +1,14 @@
 "use client";
 
+import Link from "next/link";
 import type { Isletme } from "@/lib/store";
-import { masaGuvenlikAl } from "@/lib/masa-guvenlik";
+import {
+  VARSAYILAN_BEKLEYEN_DK,
+  VARSAYILAN_HAREKETSIZLIK_SAAT,
+  VARSAYILAN_ILK_SIPARIS_DK,
+  masaGuvenlikAl,
+  type GuvenlikModu,
+} from "@/lib/masa-oturum-client";
 
 type Props = {
   isletme: Isletme;
@@ -11,30 +18,171 @@ type Props = {
 export function PanelMasaGuvenlikAyarlari({ isletme, onKaydet }: Props) {
   const g = masaGuvenlikAl(isletme);
 
+  function patch(p: Partial<typeof g>) {
+    onKaydet({
+      ...isletme,
+      masaGuvenlik: { ...g, ...p },
+    });
+  }
+
   return (
     <section className="rounded-2xl border border-line bg-card p-5 shadow-sm">
-      <h2 className="text-lg font-semibold">Masa sipariş güvenliği</h2>
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <h2 className="text-lg font-semibold">Masa sipariş güvenliği</h2>
+        <Link href="/panel/masa-guvenlik" className="text-sm font-semibold text-brand underline">
+          Tarama / oturum günlüğü
+        </Link>
+      </div>
       <p className="mt-2 text-sm text-muted">
-        Garson masayı açar; ilk müşteri telefonu bağlanır. Evden sahte sipariş için yabancı cihazlar garson
-        onayı bekler.
+        Müşteri menüyü serbest görür; sipariş için masa oturumu gerekir. İlk onaylanan cihaz katıl QR +
+        PIN paylaşır; garson talepleri panelden onaylanır.
       </p>
       <label className="mt-4 flex cursor-pointer items-center gap-3 text-sm">
         <input
           type="checkbox"
           className="h-5 w-5 rounded border-line"
           checked={g.aktif}
-          onChange={(e) =>
-            onKaydet({
-              ...isletme,
-              masaGuvenlik: { ...g, aktif: e.target.checked },
-            })
-          }
+          onChange={(e) => patch({ aktif: e.target.checked })}
         />
-        <span>Masa güvenliğini aç (saha için önerilir)</span>
+        <span>Masa güvenliğini aç (garson onayı — varsayılan)</span>
       </label>
-      <p className="mt-3 text-xs text-muted">
-        Garson ekranında masayı açın; onay bekleyen cihazlar garson panelinde listelenir.
-      </p>
+
+      <fieldset className="mt-4 space-y-3" disabled={!g.aktif}>
+        <legend className="text-sm font-semibold">Güvenlik modu</legend>
+        <label className="flex cursor-pointer items-center gap-2 text-sm">
+          <input
+            type="radio"
+            name="guvenlikModu"
+            checked={(g.guvenlikModu ?? "garson_onay") === "garson_onay"}
+            onChange={() => patch({ guvenlikModu: "garson_onay" as GuvenlikModu })}
+          />
+          Garson onayı (önerilen)
+        </label>
+        <label className="flex cursor-pointer items-center gap-2 text-sm">
+          <input
+            type="radio"
+            name="guvenlikModu"
+            checked={g.guvenlikModu === "garson_onay_konum"}
+            onChange={() => patch({ guvenlikModu: "garson_onay_konum" })}
+          />
+          Garson onayı + isteğe bağlı konum (yakınsa otomatik açılır, uzaksa garson)
+        </label>
+
+        {g.guvenlikModu === "garson_onay_konum" ? (
+          <div className="grid gap-2 rounded-xl border border-line bg-black/[0.02] p-3 sm:grid-cols-3">
+            <label className="text-xs">
+              Enlem
+              <input
+                type="number"
+                step="any"
+                className="mt-1 w-full rounded-lg border border-line px-2 py-1.5 text-sm"
+                value={g.konum?.lat ?? ""}
+                onChange={(e) =>
+                  patch({
+                    konum: {
+                      lat: Number(e.target.value),
+                      lng: g.konum?.lng ?? 0,
+                      metre: g.konum?.metre ?? 80,
+                    },
+                  })
+                }
+              />
+            </label>
+            <label className="text-xs">
+              Boylam
+              <input
+                type="number"
+                step="any"
+                className="mt-1 w-full rounded-lg border border-line px-2 py-1.5 text-sm"
+                value={g.konum?.lng ?? ""}
+                onChange={(e) =>
+                  patch({
+                    konum: {
+                      lat: g.konum?.lat ?? 0,
+                      lng: Number(e.target.value),
+                      metre: g.konum?.metre ?? 80,
+                    },
+                  })
+                }
+              />
+            </label>
+            <label className="text-xs">
+              Yarıçap (m)
+              <input
+                type="number"
+                className="mt-1 w-full rounded-lg border border-line px-2 py-1.5 text-sm"
+                value={g.konum?.metre ?? 80}
+                onChange={(e) =>
+                  patch({
+                    konum: {
+                      lat: g.konum?.lat ?? 0,
+                      lng: g.konum?.lng ?? 0,
+                      metre: Number(e.target.value) || 80,
+                    },
+                  })
+                }
+              />
+            </label>
+          </div>
+        ) : null}
+
+        <div className="grid gap-3 sm:grid-cols-3">
+          <label className="text-xs">
+            Bekleyen talep (dk)
+            <input
+              type="number"
+              min={1}
+              className="mt-1 w-full rounded-lg border border-line px-2 py-1.5 text-sm"
+              value={g.bekleyenSuresiDk ?? VARSAYILAN_BEKLEYEN_DK}
+              onChange={(e) => patch({ bekleyenSuresiDk: Number(e.target.value) || VARSAYILAN_BEKLEYEN_DK })}
+            />
+          </label>
+          <label className="text-xs">
+            İlk sipariş süresi (dk)
+            <input
+              type="number"
+              min={5}
+              className="mt-1 w-full rounded-lg border border-line px-2 py-1.5 text-sm"
+              value={g.ilkSiparisDk ?? VARSAYILAN_ILK_SIPARIS_DK}
+              onChange={(e) => patch({ ilkSiparisDk: Number(e.target.value) || VARSAYILAN_ILK_SIPARIS_DK })}
+            />
+          </label>
+          <label className="text-xs">
+            Hareketsizlik kapat (saat)
+            <input
+              type="number"
+              min={1}
+              className="mt-1 w-full rounded-lg border border-line px-2 py-1.5 text-sm"
+              value={g.hareketsizlikSaat ?? VARSAYILAN_HAREKETSIZLIK_SAAT}
+              onChange={(e) =>
+                patch({ hareketsizlikSaat: Number(e.target.value) || VARSAYILAN_HAREKETSIZLIK_SAAT })
+              }
+            />
+          </label>
+        </div>
+
+        <label className="flex cursor-pointer items-center gap-3 text-sm">
+          <input
+            type="checkbox"
+            className="h-5 w-5 rounded border-line"
+            checked={Boolean(g.masaEkraniAktif)}
+            onChange={(e) => patch({ masaEkraniAktif: e.target.checked })}
+          />
+          <span>Masa ekranı (tablet kiosk) — dönen QR</span>
+        </label>
+        <label className="flex cursor-pointer items-center gap-3 text-sm">
+          <input
+            type="checkbox"
+            className="h-5 w-5 rounded border-line"
+            checked={Boolean(g.donenQrOnayAtla)}
+            onChange={(e) => patch({ donenQrOnayAtla: e.target.checked })}
+            disabled={!g.masaEkraniAktif}
+          />
+          <span className={!g.masaEkraniAktif ? "opacity-50" : ""}>
+            Masa ekranı dönen QR ile sipariş garson onayını atlasın
+          </span>
+        </label>
+      </fieldset>
     </section>
   );
 }

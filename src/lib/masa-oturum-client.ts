@@ -1,0 +1,159 @@
+import type { Isletme } from "@/lib/store";
+
+export const PIN_MAX_DENEME = 5;
+export const PIN_KILIT_DK = 15;
+export const VARSAYILAN_BEKLEYEN_DK = 5;
+export const VARSAYILAN_HAREKETSIZLIK_SAAT = 2;
+export const VARSAYILAN_ILK_SIPARIS_DK = 30;
+
+export type GuvenlikModu = "garson_onay" | "garson_onay_konum";
+
+export type MasaOturumDurum = "kapali" | "bekleyen_siparis" | "acik" | "hesap";
+
+export type BekleyenTalepTur = "siparis_ac" | "cihaz_katil" | "pin_kilit";
+
+export type BekleyenTalep = {
+  cihazId: string;
+  tur: BekleyenTalepTur;
+  olusturulmaIso: string;
+  sonKullanmaIso: string;
+};
+
+export type CihazOturumKayit = {
+  oturumKodu: string;
+  ilkTaramaIso: string;
+  onaylandi: boolean;
+  birincil: boolean;
+  yeniCihaz?: boolean;
+  ilkSiparisIso?: string;
+  pinDeneme?: number;
+  pinKilitIso?: string;
+  gecersiz?: boolean;
+};
+
+export type MasaOturumKayit = {
+  durum: MasaOturumDurum;
+  oturumKimligi?: string;
+  katilQrToken?: string;
+  pin?: string;
+  acilisIso?: string;
+  sonAktiviteIso?: string;
+  cihazlar: Record<string, CihazOturumKayit>;
+  bekleyenTalepler: BekleyenTalep[];
+};
+
+export type TaramaLogKayit = {
+  id: string;
+  masaId: string;
+  masaAd?: string;
+  cihazId: string;
+  oturumKodu: string;
+  olay: "tarama" | "oturum_ac" | "oturum_kapat" | "pin_katil" | "qr_katil" | "gecersiz";
+  zamanIso: string;
+  not?: string;
+};
+
+export type MasaGuvenlikAyarlari = {
+  aktif: boolean;
+  guvenlikModu?: GuvenlikModu;
+  konum?: { lat: number; lng: number; metre: number };
+  bekleyenSuresiDk?: number;
+  hareketsizlikSaat?: number;
+  ilkSiparisDk?: number;
+  masaEkraniAktif?: boolean;
+  donenQrOnayAtla?: boolean;
+  masalar: Record<string, MasaOturumKayit>;
+  taramaLog?: TaramaLogKayit[];
+};
+
+export type MasaCihazSonuc =
+  | { durum: "izinli"; pinGoster?: string; birincilCihaz?: boolean }
+  | { durum: "menu_only" }
+  | { durum: "pin_bekle" }
+  | { durum: "pin_kilitli"; bitisIso: string }
+  | { durum: "talep_bekle" | "siparis_bekle"; mesaj: string }
+  | { durum: "reddedildi"; mesaj: string }
+  | { durum: "hesap"; mesaj?: string }
+  | { durum: "suresi_doldu"; mesaj: string };
+
+function pinUret() {
+  return String(Math.floor(1000 + Math.random() * 9000));
+}
+
+function migrateMasalar(
+  masalar: Record<string, unknown> | undefined,
+): Record<string, MasaOturumKayit> {
+  if (!masalar) return {};
+  const sonuc: Record<string, MasaOturumKayit> = {};
+  const simdiIso = () => new Date().toISOString();
+  for (const [masaId, ham] of Object.entries(masalar)) {
+    const m = ham as Record<string, unknown>;
+    if (m.durum && m.cihazlar) {
+      sonuc[masaId] = m as unknown as MasaOturumKayit;
+      continue;
+    }
+    const legacy = m as { acik?: boolean; cihazId?: string | null; bekleyen?: string[] };
+    if (!legacy.acik) continue;
+    const cihazlar: Record<string, CihazOturumKayit> = {};
+    if (legacy.cihazId) {
+      cihazlar[legacy.cihazId] = {
+        oturumKodu: legacy.cihazId,
+        ilkTaramaIso: simdiIso(),
+        onaylandi: true,
+        birincil: true,
+      };
+    }
+    sonuc[masaId] = {
+      durum: "acik",
+      pin: pinUret(),
+      acilisIso: simdiIso(),
+      sonAktiviteIso: simdiIso(),
+      cihazlar,
+      bekleyenTalepler: [],
+    };
+  }
+  return sonuc;
+}
+
+export function masaGuvenlikAl(isletme: Isletme): MasaGuvenlikAyarlari {
+  const raw = isletme.masaGuvenlik;
+  if (!raw) {
+    return { aktif: false, masalar: {} };
+  }
+  return {
+    aktif: raw.aktif,
+    guvenlikModu: raw.guvenlikModu ?? "garson_onay",
+    konum: raw.konum,
+    bekleyenSuresiDk: raw.bekleyenSuresiDk ?? VARSAYILAN_BEKLEYEN_DK,
+    hareketsizlikSaat: raw.hareketsizlikSaat ?? VARSAYILAN_HAREKETSIZLIK_SAAT,
+    ilkSiparisDk: raw.ilkSiparisDk ?? VARSAYILAN_ILK_SIPARIS_DK,
+    masaEkraniAktif: raw.masaEkraniAktif ?? false,
+    donenQrOnayAtla: raw.donenQrOnayAtla ?? false,
+    masalar: migrateMasalar(raw.masalar as Record<string, unknown>),
+    taramaLog: raw.taramaLog ?? [],
+  };
+}
+
+function masaKayit(isletme: Isletme, masaId: string): MasaOturumKayit {
+  const g = masaGuvenlikAl(isletme);
+  const ham =
+    g.masalar[masaId] ?? {
+      durum: "kapali" as const,
+      cihazlar: {},
+      bekleyenTalepler: [],
+    };
+  if (
+    (ham.durum === "acik" || ham.durum === "hesap") &&
+    !ham.oturumKimligi &&
+    ham.acilisIso
+  ) {
+    return { ...ham, oturumKimligi: `legacy-${ham.acilisIso}` };
+  }
+  return ham;
+}
+
+export function masaYeniCihazMi(isletme: Isletme, masaId: string, cihazId?: string | null) {
+  if (!cihazId) return false;
+  const c = masaKayit(isletme, masaId).cihazlar[cihazId];
+  return Boolean(c?.yeniCihaz);
+}
