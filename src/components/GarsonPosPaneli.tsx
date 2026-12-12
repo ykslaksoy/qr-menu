@@ -16,6 +16,7 @@ type Props = {
   disabled?: boolean;
   seciliKalemler: Record<string, boolean>;
   onIslem: (body: Record<string, unknown>) => Promise<boolean>;
+  sadakatTelefon?: string;
 };
 
 export function GarsonPosPaneli({
@@ -25,7 +26,12 @@ export function GarsonPosPaneli({
   disabled,
   seciliKalemler,
   onIslem,
+  sadakatTelefon,
 }: Props) {
+  function kasaGonder(ek: Record<string, unknown>) {
+    const govde = sadakatTelefon ? { ...ek, sadakatTelefon } : ek;
+    return onIslem(govde);
+  }
   const kalan = adisyonKalan(adisyon);
   const [bahsisOran, setBahsisOran] = useState(0);
   const [kismi, setKismi] = useState("");
@@ -41,7 +47,7 @@ export function GarsonPosPaneli({
 
   async function tamOde(kanal: OdemeKanal) {
     if (odenecek <= 0) return;
-    await onIslem({
+    await kasaGonder({
       kasa: { odemeler: [{ kanal, tutar: odenecek }], bahsis: bahsis || undefined },
     });
   }
@@ -49,7 +55,7 @@ export function GarsonPosPaneli({
   async function kismiOde(kanal: OdemeKanal) {
     const tutar = Math.round((Number(kismi) || 0) * 100) / 100;
     if (tutar <= 0) return;
-    await onIslem({ kasa: { odemeler: [{ kanal, tutar }] } });
+    await kasaGonder({ kasa: { odemeler: [{ kanal, tutar }] } });
     setKismi("");
   }
 
@@ -57,7 +63,7 @@ export function GarsonPosPaneli({
     const nakit = Math.round((Number(kismi) || 0) * 100) / 100;
     const kart = Math.round((odenecek - nakit) * 100) / 100;
     if (nakit <= 0 || kart <= 0) return;
-    await onIslem({
+    await kasaGonder({
       kasa: {
         odemeler: [
           { kanal: "nakit", tutar: nakit },
