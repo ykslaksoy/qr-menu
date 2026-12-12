@@ -7,7 +7,20 @@ import {
 import { canliYayin } from "@/lib/canli-bus";
 import { GARSON_DURUMLAR, MUTFAK_DURUMLAR, siparisApiModu } from "@/lib/mod";
 import { siparisKabulEdilirMi } from "@/lib/plan-kilit";
-import { masaCihazBagla, masaCihazKontrol, masaGuvenlikAl } from "@/lib/masa-guvenlik";
+import { dijitalAdisyonAktifMi, garsonHizliServisEkle, garsonHizliServisGeriAl } from "@/lib/dijital-adisyon";
+import { garsonKaynakFromUser } from "@/lib/personel-gorunen-ad";
+import { isletmeKampanyaSonrasi } from "@/lib/anlik-kampanya";
+import { isletmeSiparisOdemeSadakat } from "@/lib/sadakat";
+import {
+  masaCagriRateLimit,
+  masaCihazBagla,
+  masaCihazKontrol,
+  masaGuvenlikAl,
+  masaHesapIste,
+  masaIlkSiparisIsaretle,
+  masaOturumKimligiAl,
+  masaSiparisVerilebilirMi,
+} from "@/lib/masa-oturum";
 import {
   adisyonaKalemEkle,
   adisyonaSerbestKalemEkle,
@@ -20,8 +33,11 @@ import {
   adisyonBol,
   kasaOde,
   masaAcikAdisyon,
+  hesapTamamla,
   masaCagriOlustur,
+  siparisGarsonUstlen,
   stokGeriEkle,
+  urunSiparisEngelMesaji,
   type OdemeKanal,
   type SiparisKanal,
   type SiparisKalemi,
@@ -49,19 +65,27 @@ export async function POST(req: Request, { params }: Params) {
       not?: string;
       istasyon?: "bar" | "mutfak" | "tatli";
     };
-    cagri?: "garson" | "hesap";
+    cagri?: "garson" | "hesap" | "su" | "pecete";
+    cagriAlt?: string;
+    cagriEtiket?: string;
+    hesapOdeme?: OdemeKanal;
     cihazId?: string;
+    hizliServis?: { urunId: string; adet?: number };
+    hizliServisGeriAl?: boolean;
   };
 
-  const personelIslem = Boolean(body.adisyonaEkle || body.serbestKalem);
+  const personelIslem = Boolean(
+    body.adisyonaEkle || body.serbestKalem || body.hizliServis || body.hizliServisGeriAl,
+  );
   let mod = null;
+  let personelYetki: Awaited<ReturnType<typeof isletmePersonelKontrol>> = null;
 
   if (personelIslem) {
-    const yetki = await isletmePersonelKontrol(slug, ["yonetici", "garson"]);
-    if (!yetki) {
+    personelYetki = await isletmePersonelKontrol(slug, ["yonetici", "garson"]);
+    if (!personelYetki) {
       return NextResponse.json({ hata: "Garson veya yönetici oturumu gerekli" }, { status: 401 });
     }
-    mod = yetki.mod;
+    mod = personelYetki.mod;
   }
 
   const kabul = siparisKabulEdilirMi(mevcut.isletme);
@@ -69,18 +93,106 @@ export async function POST(req: Request, { params }: Params) {
     return NextResponse.json({ hata: kabul.hata }, { status: 403 });
   }
 
-  if (body.cagri) {
-    if (!body.masaId || (body.cagri !== "garson" && body.cagri !== "hesap")) {
-      return NextResponse.json({ hata: "Geçersiz çağrı" }, { status: 400 });
+  if (body.hizliServisGeriAl) {
+    if (!personelYetki) {
+      return NextResponse.json({ hata: "Garson oturumu gerekli" }, { status: 401 });
+    }
+    if (!body.masaId) return NextResponse.json({ hata: "masaId gerekli" }, { status: 400 });
+    try {
+      const kayit = await isletmeAtomikGuncelle(slug, (isletme) => {
+        const r = garsonHizliServisGeriAl(isletme, body.masaId);
+        if (r.hata) throw new Error(r.hata);
+        return r.isletme;
+      });
+      if (!kayit) return NextResponse.json({ hata: "İşletme bulunamadı" }, { status: 404 });
+      const masa = kayit.isletme.masalar.find((m) => m.id === body.masaId);
+      canliYayin(slug, { tur: "siparis", masaAd: masa?.ad, durum: "iptal", ts: Date.now() });
+      return NextResponse.json({ ok: true, geriAlindi: true });
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : "Geri alınamadı";
+      return NextResponse.json({ hata: msg }, { status: 400 });
+    }
+  }
+
+  if (body.hizliServis) {
+    if (!personelYetki) {
+      return NextResponse.json({ hata: "Garson oturumu gerekli" }, { status: 401 });
+    }
+    if (!body.masaId || !body.hizliServis.urunId) {
+      return NextResponse.json({ hata: "masaId ve urunId gerekli" }, { status: 400 });
     }
     try {
-      const kayit = await isletmeAtomikGuncelle(slug, (isletme) =>
-        masaCagriOlustur(isletme, body.masaId, body.cagri!),
-      );
+      const kayit = await isletmeAtomikGuncelle(slug, (isletme) => {
+        const oturumKimligi = masaOturumKimligiAl(isletme, body.masaId);
+        const gKaynak = garsonKaynakFromUser(personelYetki!.user);
+        const r = garsonHizliServisEkle(
+          isletme,
+          body.masaId,
+          body.hizliServis!.urunId,
+          body.hizliServis!.adet ?? 1,
+          oturumKimligi,
+          gKaynak,
+        );
+        if (r.hata) throw new Error(r.hata);
+        const n = Math.max(1, body.hizliServis!.adet ?? 1);
+        return isletmeKampanyaSonrasi(r.isletme, body.masaId, [
+          { urunId: body.hizliServis!.urunId, ad: "", fiyat: 0, adet: n },
+        ]);
+      });
+      if (!kayit) return NextResponse.json({ hata: "İşletme bulunamadı" }, { status: 404 });
+      const masa = kayit.isletme.masalar.find((m) => m.id === body.masaId);
+      canliYayin(slug, { tur: "siparis", masaAd: masa?.ad, durum: "servis", ts: Date.now() });
+      return NextResponse.json({ ok: true, uyari: kabul.uyari });
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : "Kaydedilemedi";
+      return NextResponse.json({ hata: msg }, { status: 400 });
+    }
+  }
+
+  if (body.cagri) {
+    const cagriTur = body.cagri;
+    if (
+      !body.masaId ||
+      !["garson", "hesap", "su", "pecete"].includes(cagriTur)
+    ) {
+      return NextResponse.json({ hata: "Geçersiz çağrı" }, { status: 400 });
+    }
+    if (body.cihazId && masaGuvenlikAl(mevcut.isletme).aktif) {
+      if (!masaCagriRateLimit(mevcut.isletme, body.cihazId)) {
+        return NextResponse.json(
+          { hata: "Çok sık çağrı — lütfen kısa süre bekleyin.", kod: "CAGRI_LIMIT" },
+          { status: 429 },
+        );
+      }
+    }
+  const cagriEtiketleri: Record<string, string> = {
+    garson: "Garson çağrısı",
+    hesap: "Hesap isteği",
+    su: "Su isteği",
+    pecete: "Peçete isteği",
+  };
+  const siparisTur = cagriTur === "hesap" ? "hesap" : "garson";
+  const alt = body.cagriAlt ?? (cagriTur === "garson" || cagriTur === "hesap" ? cagriTur : cagriTur);
+  const etiket = body.cagriEtiket ?? cagriEtiketleri[cagriTur] ?? "Garson çağrısı";
+  const hesapKanal =
+    body.hesapOdeme === "nakit" || body.hesapOdeme === "kart-masa" ? body.hesapOdeme : undefined;
+    try {
+      const kayit = await isletmeAtomikGuncelle(slug, (isletme) => {
+        let g = masaCagriOlustur(isletme, body.masaId, siparisTur, {
+          cagriAlt: alt,
+          cagriEtiket: etiket,
+          hesapOdemeTercih: siparisTur === "hesap" ? hesapKanal : undefined,
+          kaynakCihazId: body.cihazId,
+        });
+        if (siparisTur === "hesap" && masaGuvenlikAl(g).aktif) {
+          g = masaHesapIste(g, body.masaId);
+        }
+        return g;
+      });
       if (!kayit) return NextResponse.json({ hata: "İşletme bulunamadı" }, { status: 404 });
       const masa = kayit.isletme.masalar.find((m) => m.id === body.masaId);
       canliYayin(slug, { tur: "cagri", masaAd: masa?.ad, ts: Date.now() });
-      return NextResponse.json({ ok: true, tur: body.cagri, uyari: kabul.uyari });
+      return NextResponse.json({ ok: true, tur: siparisTur, uyari: kabul.uyari });
     } catch {
       return NextResponse.json({ hata: "Çağrı kaydedilemedi — tekrar deneyin" }, { status: 409 });
     }
@@ -94,6 +206,8 @@ export async function POST(req: Request, { params }: Params) {
       return NextResponse.json({ hata: "Geçersiz serbest kalem" }, { status: 400 });
     }
     try {
+      const dijital = dijitalAdisyonAktifMi(mevcut.isletme);
+      const gKaynak = personelYetki ? garsonKaynakFromUser(personelYetki.user) : undefined;
       const kayit = await isletmeAtomikGuncelle(slug, (isletme) =>
         adisyonaSerbestKalemEkle(
           isletme,
@@ -101,8 +215,13 @@ export async function POST(req: Request, { params }: Params) {
           body.serbestKalem!.ad,
           body.serbestKalem!.fiyat,
           body.serbestKalem!.adet || 1,
-          body.siparisId,
-          { not: body.serbestKalem!.not, istasyon: body.serbestKalem!.istasyon },
+          dijital ? undefined : body.siparisId,
+          {
+            not: body.serbestKalem!.not,
+            istasyon: body.serbestKalem!.istasyon,
+            ayriTur: dijital,
+            garsonKaynak: gKaynak,
+          },
         ),
       );
       if (!kayit) return NextResponse.json({ hata: "İşletme bulunamadı" }, { status: 404 });
@@ -118,22 +237,30 @@ export async function POST(req: Request, { params }: Params) {
     return NextResponse.json({ hata: "Sipariş boş" }, { status: 400 });
   }
 
-  if (masaGuvenlikAl(mevcut.isletme).aktif && body.cihazId) {
-    const kontrol = masaCihazKontrol(mevcut.isletme, body.masaId, body.cihazId);
-    if (kontrol.durum === "reddedildi") {
-      return NextResponse.json({ hata: kontrol.mesaj }, { status: 403 });
+  if (masaGuvenlikAl(mevcut.isletme).aktif) {
+    if (!body.cihazId) {
+      return NextResponse.json({ hata: "Cihaz oturumu gerekli — sayfayı yenileyin.", kod: "CIHAZ_YOK" }, { status: 403 });
     }
-    if (kontrol.durum === "beklemede") {
-      return NextResponse.json({ hata: kontrol.mesaj, kod: "CIHAZ_ONAY" }, { status: 403 });
+  if (!masaSiparisVerilebilirMi(mevcut.isletme, body.masaId, body.cihazId)) {
+    const kontrol = masaCihazKontrol(mevcut.isletme, body.masaId, body.cihazId);
+    const mesaj =
+      kontrol.durum === "pin_bekle"
+        ? "Önce masa PIN'i ile katılın veya garson onayı bekleyin."
+        : kontrol.durum === "hesap"
+          ? "Hesap istendi — yeni sipariş verilemez."
+          : kontrol.durum === "menu_only" || kontrol.durum === "siparis_bekle"
+            ? "Sipariş için önce «Sipariş vermek istiyorum» ile garson onayı alın."
+            : "mesaj" in kontrol && kontrol.mesaj
+              ? kontrol.mesaj
+              : "Sipariş için masa oturumu gerekli.";
+    return NextResponse.json({ hata: mesaj, kod: "OTURUM", durum: kontrol.durum }, { status: 403 });
     }
   }
 
-  for (const k of body.kalemler) {
+  for (const k of body.kalemler ?? []) {
     const u = mevcut.isletme.urunler.find((x) => x.id === k.urunId);
-    if (!u) continue;
-    if (u.stokTakibi && u.kalanAdet < k.adet) {
-      return NextResponse.json({ hata: `${u.ad} için yeterli stok yok` }, { status: 400 });
-    }
+    const engel = urunSiparisEngelMesaji(u, k.adet);
+    if (engel) return NextResponse.json({ hata: engel }, { status: 400 });
   }
 
   const varsayilanKanal: SiparisKanal = body.adisyonaEkle
@@ -148,16 +275,33 @@ export async function POST(req: Request, { params }: Params) {
     const kayit = await isletmeAtomikGuncelle(slug, (isletme) => {
       for (const k of kalemler) {
         const u = isletme.urunler.find((x) => x.id === k.urunId);
-        if (u?.stokTakibi && u.kalanAdet < k.adet) {
-          throw new Error(`STOK:${u.ad}`);
-        }
+        const engel = urunSiparisEngelMesaji(u, k.adet);
+        if (engel) throw new Error(`STOK:${engel}`);
       }
       // QR + garson + ses → aynı açık adisyona birleşir
       let guncel = isletme;
       if (body.cihazId && masaGuvenlikAl(isletme).aktif) {
         guncel = masaCihazBagla(guncel, body.masaId, body.cihazId);
+        guncel = masaIlkSiparisIsaretle(guncel, body.masaId, body.cihazId);
       }
-      return adisyonaKalemEkle(guncel, body.masaId, kalemler, body.siparisId);
+      const dijital = dijitalAdisyonAktifMi(guncel);
+      const oturumKimligi = masaOturumKimligiAl(guncel, body.masaId);
+      const garsonKaynak = personelYetki
+        ? garsonKaynakFromUser(personelYetki.user)
+        : undefined;
+      const eklenmis = adisyonaKalemEkle(
+        guncel,
+        body.masaId,
+        kalemler,
+        dijital ? undefined : body.siparisId,
+        {
+          kaynakCihazId: body.cihazId,
+          masaOturumKimligi: oturumKimligi,
+          ayriTur: dijital,
+          garsonKaynak: garsonKaynak && body.adisyonaEkle ? garsonKaynak : undefined,
+        },
+      );
+      return isletmeKampanyaSonrasi(eklenmis, body.masaId, kalemler);
     });
     if (!kayit) return NextResponse.json({ hata: "İşletme bulunamadı" }, { status: 404 });
     const acik = masaAcikAdisyon(kayit.isletme, body.masaId);
@@ -170,7 +314,7 @@ export async function POST(req: Request, { params }: Params) {
   } catch (e) {
     const msg = e instanceof Error ? e.message : "";
     if (msg.startsWith("STOK:")) {
-      return NextResponse.json({ hata: `${msg.slice(5)} için yeterli stok yok` }, { status: 400 });
+      return NextResponse.json({ hata: msg.slice(5) }, { status: 400 });
     }
     return NextResponse.json({ hata: "Sipariş kaydedilemedi — tekrar deneyin" }, { status: 409 });
   }
@@ -198,17 +342,22 @@ export async function PATCH(req: Request, { params }: Params) {
 
   const { mod } = yetki;
 
+  const garsonKimlik = garsonKaynakFromUser(yetki.user);
+
   const body = (await req.json()) as {
     siparisId: string;
     durum?: string;
+    garsonUstlen?: boolean;
     kalemGuncelle?: { urunId: string; adet: number };
     kalemSil?: string;
     ikram?: { urunId: string; ikram: boolean };
     indirim?: { yuzde?: number; tl?: number };
     kasa?: { odemeler: { kanal: OdemeKanal; tutar: number }[]; bahsis?: number };
+    sadakatTelefon?: string;
     tasi?: { masaId: string };
     birlestir?: { kaynakSiparisId: string };
     bol?: { kalemler: { urunId: string; adet: number }[]; masaId?: string };
+    hesapTamamla?: boolean;
   };
 
   if (!body.siparisId) {
@@ -262,7 +411,7 @@ export async function PATCH(req: Request, { params }: Params) {
         if (!siparisApiModu(mod, "kalemDuzenle")) throw new Error("YETKI_KALEM");
         const sonuc = kasaOde(isletme, body.siparisId, body.kasa);
         if (sonuc.hata) throw new Error(`HATA:${sonuc.hata}`);
-        return sonuc.isletme;
+        return isletmeSiparisOdemeSadakat(sonuc.isletme, body.siparisId, body.sadakatTelefon);
       }
 
       if (body.tasi) {
@@ -286,6 +435,19 @@ export async function PATCH(req: Request, { params }: Params) {
         return sonuc.isletme;
       }
 
+      if (body.garsonUstlen) {
+        const sonuc = siparisGarsonUstlen(isletme, body.siparisId, garsonKimlik);
+        if (sonuc.hata) throw new Error(`HATA:${sonuc.hata}`);
+        return sonuc.isletme;
+      }
+
+      if (body.hesapTamamla) {
+        if (mod !== "garson" && mod !== "yonetici") throw new Error("YETKI_GARSON");
+        const sonuc = hesapTamamla(isletme, body.siparisId, garsonKimlik);
+        if (sonuc.hata) throw new Error(`HATA:${sonuc.hata}`);
+        return sonuc.isletme;
+      }
+
       if (!body.durum) throw new Error("PARAM");
 
       if (mod === "mutfak") {
@@ -298,6 +460,14 @@ export async function PATCH(req: Request, { params }: Params) {
         }
       }
 
+      if (
+        siparis.garsonUstlenen &&
+        siparis.garsonUstlenen.userId !== garsonKimlik.userId &&
+        (siparis.tur === "garson" || siparis.tur === "hesap")
+      ) {
+        throw new Error(`HATA:${siparis.garsonUstlenen.ad} üstlendi`);
+      }
+
       if (body.durum === "iptal" && siparis.stokDusuldu) {
         const geri = stokGeriEkle(isletme, siparis.kalemler);
         return {
@@ -308,10 +478,27 @@ export async function PATCH(req: Request, { params }: Params) {
         };
       }
 
+      const ustlen =
+        (siparis.tur === "garson" || siparis.tur === "hesap") && !siparis.garsonUstlenen
+          ? { userId: garsonKimlik.userId, ad: garsonKimlik.ad, iso: new Date().toISOString() }
+          : siparis.garsonUstlenen;
+
+      const garsonServis =
+        body.durum === "servis" && (mod === "garson" || mod === "yonetici")
+          ? { userId: garsonKimlik.userId, ad: garsonKimlik.ad }
+          : siparis.garsonServis;
+
       return {
         ...isletme,
         siparisler: isletme.siparisler.map((s) =>
-          s.id === body.siparisId ? { ...s, durum: body.durum as typeof s.durum } : s,
+          s.id === body.siparisId
+            ? {
+                ...s,
+                durum: body.durum as typeof s.durum,
+                garsonUstlenen: ustlen,
+                garsonServis: garsonServis ?? s.garsonServis,
+              }
+            : s,
         ),
       };
     });

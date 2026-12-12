@@ -7,7 +7,8 @@ import {
   masaGarsonAc,
   masaGarsonKapat,
   masaGuvenlikAl,
-} from "@/lib/masa-guvenlik";
+  masaSiparisVerilebilirMi,
+} from "@/lib/masa-oturum";
 
 type Params = { params: Promise<{ slug: string }> };
 
@@ -46,9 +47,11 @@ export async function POST(req: Request, { params }: Params) {
     if (kontrol.durum === "reddedildi") {
       return NextResponse.json({ hata: kontrol.mesaj }, { status: 403 });
     }
-    if (kontrol.durum === "beklemede") {
-      await isletmeAtomikGuncelle(slug, (i) => masaCihazBagla(i, body.masaId, body.cihazId!));
-      return NextResponse.json({ ok: true, durum: "beklemede", mesaj: kontrol.mesaj });
+    if (!masaSiparisVerilebilirMi(mevcut.isletme, body.masaId, body.cihazId)) {
+      return NextResponse.json(
+        { hata: "mesaj" in kontrol ? kontrol.mesaj : "Masa oturumu gerekli", kod: kontrol.durum },
+        { status: 403 },
+      );
     }
 
     await isletmeAtomikGuncelle(slug, (i) => masaCihazBagla(i, body.masaId, body.cihazId!));

@@ -39,6 +39,22 @@ export default function PanelPersonelPage() {
       </div>
 
       <section className="rounded-2xl border border-line bg-card p-5">
+        <h2 className="font-semibold">Çoklu garson</h2>
+        <p className="mt-2 text-sm text-muted">
+          Her işletmede birden fazla garson hesabı tanımlanabilir (veritabanında{" "}
+          <code className="rounded bg-line/50 px-1">IsletmeUye</code> · rol{" "}
+          <code className="rounded bg-line/50 px-1">GARSON</code>). Tüm garsonlar{" "}
+          <code className="rounded bg-line/50 px-1">/g</code> üzerinde aynı canlı adisyonu görür;
+          bildirimler herkese gider, üstlenme çift işlemi engeller.
+        </p>
+        <p className="mt-2 text-sm">
+          Demo ikinci garson:{" "}
+          <code className="rounded bg-line/50 px-1">garson2@demo.sofra.app</code> /{" "}
+          <code className="rounded bg-line/50 px-1">demo1234</code>
+        </p>
+      </section>
+
+      <section className="rounded-2xl border border-line bg-card p-5">
         <h2 className="font-semibold">Demo giriş</h2>
         <p className="mt-1 text-sm text-muted">
           Tek tık veya e-posta / şifre: <code className="rounded bg-line/50 px-1">demo1234</code>

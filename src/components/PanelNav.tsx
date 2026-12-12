@@ -20,6 +20,8 @@ const yoneticiLinkler: {
   { href: "/panel/masalar", label: "Masalar / QR" },
   { href: "/panel/stok", label: "Stok", ozellik: "stok" },
   { href: "/panel/rapor", label: "Raporlar", ozellik: "analitik" },
+  { href: "/panel/sadakat", label: "Sadakat" },
+  { href: "/panel/anlik-kampanya", label: "Anlık kampanya" },
   { href: "/panel/personel", label: "Personel" },
   { href: "/panel/abonelik", label: "Abonelik" },
   { href: "/panel/sofra-farki", label: "Sofra farkı" },

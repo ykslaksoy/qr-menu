@@ -34,14 +34,24 @@ export function usePersonelCanli({ slug, enabled = true, onOlay, onBildirim }: O
           onOlayRef.current?.(olay);
           if (olay.tur === "ping") return;
 
-          if (olay.tur === "siparis" || olay.tur === "cagri" || olay.tur === "hazir") {
+          if (
+            olay.tur === "siparis" ||
+            olay.tur === "cagri" ||
+            olay.tur === "hazir" ||
+            olay.tur === "masa_talep" ||
+            olay.tur === "adisyon_itiraz"
+          ) {
             siparisBipCal();
             const mesaj =
               olay.tur === "cagri"
                 ? `${olay.masaAd ?? "Masa"} çağrı`
                 : olay.tur === "hazir"
                   ? `${olay.masaAd ?? "Masa"} hazır`
-                  : `${olay.masaAd ?? "Masa"} yeni sipariş`;
+                  : olay.tur === "masa_talep"
+                    ? `${olay.masaAd ?? "Masa"} masa talebi`
+                    : olay.tur === "adisyon_itiraz"
+                      ? `${olay.masaAd ?? "Masa"} — adisyon itirazı`
+                      : `${olay.masaAd ?? "Masa"} yeni sipariş`;
             onBildirimRef.current?.(mesaj, olay.tur);
 
             if (document.visibilityState === "hidden" && "Notification" in window) {
