@@ -86,6 +86,8 @@ export type Masa = {
   sira: number;
   /** Salon planı yerleşimi */
   salon?: import("@/lib/salon-plani").MasaSalonYerlesim;
+  /** Sorumlu garsonlar (IsletmeUye.userId). Yoksa atanmamış. */
+  sorumluGarsonIdler?: string[];
 };
 
 export type TemaAyar = {

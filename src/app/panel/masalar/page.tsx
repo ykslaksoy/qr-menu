@@ -6,6 +6,7 @@ import { useIsletme } from "@/lib/useIsletme";
 import { idUret } from "@/lib/store";
 import { menuQrUrl, qrDataUrl, qrIndir } from "@/lib/qr";
 import { SalonPlaniCanli } from "@/components/SalonPlaniCanli";
+import { SorumluMasaPanel } from "@/components/SorumluMasaPanel";
 
 export default function PanelMasalarPage() {
   const { isletme, kaydet } = useIsletme();
@@ -62,6 +63,8 @@ export default function PanelMasalarPage() {
           bölümünden indirilir.
         </p>
       </div>
+
+      <SorumluMasaPanel />
 
       <section className="rounded-2xl border border-line bg-card p-5">
         <h2 className="font-semibold">Canlı masa haritası</h2>

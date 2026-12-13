@@ -26,8 +26,16 @@ import { SalonPlaniCanli } from "@/components/SalonPlaniCanli";
 import { adisyonKalan, siparisAktifMi, type Siparis } from "@/lib/store";
 import { GarsonAnlikKampanya } from "@/components/GarsonAnlikKampanya";
 import { usePersonelCanli } from "@/lib/use-personel-canli";
+import {
+  garsonSorumluMasaIdler,
+  garsonSorumluMasaSayisi,
+  SORUMLU_ESKALASYON_MS,
+  siparisBekleyenUstlenme,
+  sorumluCanliBildirimBenim,
+} from "@/lib/sorumlu-masa";
 
 const FILTRELER: { id: GarsonFiltre; ad: string }[] = [
+  { id: "benim", ad: "Benim masalarım" },
   { id: "tumu", ad: "Tümü" },
   { id: "cagri", ad: "Çağrı" },
   { id: "hazir", ad: "Hazır" },
@@ -69,6 +77,9 @@ export default function GarsonPage() {
   const [talepler, setTalepler] = useState<MasaTalep[]>([]);
   const [itirazlar, setItirazlar] = useState<AdisyonItiraz[]>([]);
   const [personelId, setPersonelId] = useState<string | null>(null);
+  const [garsonAdMap, setGarsonAdMap] = useState<Map<string, string>>(() => new Map());
+  const [filtreIlk, setFiltreIlk] = useState(false);
+  const eskalasyonBip = useRef<Set<string>>(new Set());
 
   const talepleriYukle = useCallback(async () => {
     if (!isletme || !masaGuvenlik) return;
@@ -118,9 +129,36 @@ export default function GarsonPage() {
     await yenile();
   }, [isletme, yenile]);
 
+  const garsonlariYukle = useCallback(async () => {
+    if (!isletme) return;
+    const r = await fetch(`/api/m/${isletme.slug}/garsonlar`);
+    if (!r.ok) return;
+    const veri = (await r.json()) as {
+      ben: string;
+      garsonlar: { userId: string; ad: string }[];
+    };
+    setPersonelId(veri.ben);
+    const map = new Map<string, string>();
+    for (const g of veri.garsonlar) map.set(g.userId, g.ad);
+    setGarsonAdMap(map);
+  }, [isletme]);
+
+  useEffect(() => {
+    void garsonlariYukle();
+  }, [garsonlariYukle]);
+
+  useEffect(() => {
+    if (!isletme || !personelId || filtreIlk) return;
+    setFiltre(garsonSorumluMasaSayisi(isletme, personelId) > 0 ? "benim" : "tumu");
+    setFiltreIlk(true);
+  }, [isletme, personelId, filtreIlk]);
+
   usePersonelCanli({
     slug: isletme?.slug,
     enabled: Boolean(isletme),
+    kullaniciId: personelId,
+    isletme,
+    siparisBul: (id) => isletme?.siparisler.find((s) => s.id === id),
     onOlay: (olay) => {
       if (
         olay.tur === "siparis" ||
@@ -134,8 +172,8 @@ export default function GarsonPage() {
         if (olay.tur === "masa_talep" || olay.tur === "adisyon_itiraz") void talepleriYukle();
       }
     },
-    onBildirim: (mesaj) => {
-      setToast(mesaj);
+    onBildirim: (mesaj, _tur, oncelikli) => {
+      setToast(oncelikli ? `★ ${mesaj}` : mesaj);
       if (toastTimer.current) clearTimeout(toastTimer.current);
       toastTimer.current = setTimeout(() => setToast(null), 4000);
     },
@@ -264,6 +302,62 @@ export default function GarsonPage() {
     await yenile();
   }
 
+  const benimMasaIdler = useMemo(
+    () =>
+      isletme && personelId
+        ? new Set(garsonSorumluMasaIdler(isletme, personelId))
+        : new Set<string>(),
+    [isletme, personelId],
+  );
+
+  const masalar = useMemo(() => {
+    if (!isletme) return [];
+    return istasyonSirala(
+      istasyonFiltrele(masaIstasyonlari(isletme, cagrilar), filtre, ara, benimMasaIdler),
+    );
+  }, [isletme, cagrilar, filtre, ara, benimMasaIdler]);
+
+  const masaIdWhitelist = useMemo(() => new Set(masalar.map((m) => m.masa.id)), [masalar]);
+
+  const vurguMasaIdler = useMemo(() => {
+    const set = new Set<string>();
+    if (!isletme) return set;
+    for (const s of aktifSiparisler) {
+      if (!siparisBekleyenUstlenme(s)) continue;
+      const ilgili =
+        s.tur === "garson" ||
+        s.tur === "hesap" ||
+        s.durum === "yeni" ||
+        s.durum === "hazir";
+      if (!ilgili) continue;
+      const goster = sorumluCanliBildirimBenim(personelId, isletme, {
+        masaId: s.masaId,
+        olayTs: s.olusturulma,
+        simdi,
+        ilgiliSiparis: s,
+      });
+      if (goster) set.add(s.masaId);
+    }
+    return set;
+  }, [aktifSiparisler, isletme, personelId, simdi]);
+
+  useEffect(() => {
+    if (!isletme || !personelId) return;
+    for (const s of aktifSiparisler) {
+      if (!siparisBekleyenUstlenme(s)) continue;
+      const yas = simdi - s.olusturulma;
+      if (yas < SORUMLU_ESKALASYON_MS) continue;
+      const masa = isletme.masalar.find((m) => m.id === s.masaId);
+      const sorumlular = masa?.sorumluGarsonIdler ?? [];
+      if (sorumlular.length === 0 || sorumlular.includes(personelId)) continue;
+      const anahtar = `${s.id}:${Math.floor(yas / 30_000)}`;
+      if (eskalasyonBip.current.has(anahtar)) continue;
+      eskalasyonBip.current.add(anahtar);
+      siparisBipCal();
+      setToast(`${s.masaAd} — 60 sn üzeri bekleme`);
+    }
+  }, [aktifSiparisler, isletme, personelId, simdi]);
+
   if (!hazir) return <p className="p-8 text-muted">Yükleniyor…</p>;
   if (!isletme) {
     return (
@@ -290,9 +384,6 @@ export default function GarsonPage() {
   }
 
   const ozet = garsonOzet(isletme, aktifSiparisler);
-  const masalar = istasyonSirala(
-    istasyonFiltrele(masaIstasyonlari(isletme, cagrilar), filtre, ara),
-  );
   const siparisListe = aktifSiparisler
     .filter(siparisAktifMi)
     .slice()
@@ -507,7 +598,9 @@ export default function GarsonPage() {
             {FILTRELER.map((f) => {
               const aktif = filtre === f.id;
               const sayi =
-                f.id === "cagri"
+                f.id === "benim"
+                  ? benimMasaIdler.size
+                  : f.id === "cagri"
                   ? ozet.cagri
                   : f.id === "hazir"
                     ? ozet.hazir
@@ -544,6 +637,9 @@ export default function GarsonPage() {
               simdi={simdi}
               className="mt-3"
               depolamaAnahtari="sofra-salon-gorunum-g"
+              masaIdWhitelist={filtre !== "tumu" || ara.trim() ? masaIdWhitelist : undefined}
+              vurguMasaIdler={vurguMasaIdler}
+              garsonAdMap={garsonAdMap}
             />
           )}
         </section>

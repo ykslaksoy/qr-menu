@@ -1,0 +1,33 @@
+import { NextResponse } from "next/server";
+import { isletmePersonelKontrol } from "@/lib/auth-server";
+import { garsonGorunenAd } from "@/lib/sorumlu-masa";
+import { prisma } from "@/lib/prisma";
+
+type Params = { params: Promise<{ slug: string }> };
+
+/** İşletmedeki GARSON üyeleri (sorumlu masa ataması için). */
+export async function GET(_req: Request, { params }: Params) {
+  const { slug } = await params;
+  const yetki = await isletmePersonelKontrol(slug, ["yonetici", "garson"]);
+  if (!yetki) {
+    return NextResponse.json({ hata: "Yetkisiz" }, { status: 401 });
+  }
+
+  const uyeler = await prisma.isletmeUye.findMany({
+    where: { isletmeId: yetki.efektif.kayit.id, rol: "GARSON" },
+    include: { user: { select: { id: true, email: true } } },
+    orderBy: { user: { email: "asc" } },
+  });
+
+  const garsonlar = uyeler.map((u) => ({
+    uyeId: u.id,
+    userId: u.userId,
+    email: u.user.email,
+    ad: garsonGorunenAd(u.user.email),
+  }));
+
+  return NextResponse.json({
+    ben: yetki.user.id,
+    garsonlar,
+  });
+}

@@ -4,7 +4,7 @@ import {
   isletmePersonelKontrol,
   isletmeSlugIleGetir,
 } from "@/lib/auth-server";
-import { canliYayin } from "@/lib/canli-bus";
+import { canliYayinMasa } from "@/lib/sorumlu-masa";
 import { donenQrTokenCoz, donenQrTokenUret } from "@/lib/masa-imza";
 import { konumYeterliMi } from "@/lib/masa-konum";
 import { garsonKaynakFromUser } from "@/lib/personel-gorunen-ad";
@@ -209,7 +209,11 @@ export async function POST(req: Request, { params }: Params) {
     if (!kayit) return NextResponse.json({ hata: "İşletme bulunamadı" }, { status: 404 });
     const masa = kayit.isletme.masalar.find((m) => m.id === body.masaId);
     if (!konumOnay) {
-      canliYayin(slug, { tur: "masa_talep", masaAd: masa?.ad, ts: Date.now() });
+      canliYayinMasa(slug, kayit.isletme, body.masaId, {
+        tur: "masa_talep",
+        masaAd: masa?.ad,
+        ts: Date.now(),
+      });
     }
     const kontrol = masaCihazKontrol(kayit.isletme, body.masaId, body.cihazId!);
     return NextResponse.json({
@@ -230,7 +234,11 @@ export async function POST(req: Request, { params }: Params) {
     const pinSonuc = pinKutu.sonuc;
     if (pinSonuc.durum === "kilitli") {
       const masa = kayit.isletme.masalar.find((m) => m.id === body.masaId);
-      canliYayin(slug, { tur: "masa_talep", masaAd: masa?.ad, ts: Date.now() });
+      canliYayinMasa(slug, kayit.isletme, body.masaId, {
+        tur: "masa_talep",
+        masaAd: masa?.ad,
+        ts: Date.now(),
+      });
     }
     const kontrol = masaCihazKontrol(kayit.isletme, body.masaId, body.cihazId!);
     return NextResponse.json({ ok: pinSonuc.durum === "tamam", sonuc: pinSonuc, ...kontrol });
@@ -242,7 +250,11 @@ export async function POST(req: Request, { params }: Params) {
     );
     if (!kayit) return NextResponse.json({ hata: "İşletme bulunamadı" }, { status: 404 });
     const masa = kayit.isletme.masalar.find((m) => m.id === body.masaId);
-    canliYayin(slug, { tur: "masa_talep", masaAd: masa?.ad, ts: Date.now() });
+    canliYayinMasa(slug, kayit.isletme, body.masaId, {
+      tur: "masa_talep",
+      masaAd: masa?.ad,
+      ts: Date.now(),
+    });
     return NextResponse.json({ ok: true, durum: "talep_bekle" });
   }
 
@@ -330,7 +342,7 @@ export async function POST(req: Request, { params }: Params) {
         return r.isletme;
       });
       if (!kayit) return NextResponse.json({ hata: "İşletme bulunamadı" }, { status: 404 });
-      canliYayin(slug, { tur: "siparis", ts: Date.now() });
+      canliYayinMasa(slug, kayit.isletme, body.hedefMasaId, { tur: "siparis", ts: Date.now() });
       return NextResponse.json({ ok: true });
     } catch (e) {
       const msg = e instanceof Error ? e.message : "Taşınamadı";
