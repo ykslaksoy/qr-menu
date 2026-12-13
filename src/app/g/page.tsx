@@ -22,7 +22,7 @@ import {
 import { efektifPlanId, ozellikAcikMiIsletme } from "@/lib/plan-kilit";
 import { siparisBipCal } from "@/lib/siparis-bip";
 import { masaGuvenlikAl } from "@/lib/masa-guvenlik";
-import { masaHaritaSinif, masaDurumHaritasi } from "@/lib/masa-harita";
+import { SalonPlaniCanli } from "@/components/SalonPlaniCanli";
 import { adisyonKalan, siparisAktifMi, type Siparis } from "@/lib/store";
 import { GarsonAnlikKampanya } from "@/components/GarsonAnlikKampanya";
 import { usePersonelCanli } from "@/lib/use-personel-canli";
@@ -293,7 +293,6 @@ export default function GarsonPage() {
   const masalar = istasyonSirala(
     istasyonFiltrele(masaIstasyonlari(isletme, cagrilar), filtre, ara),
   );
-  const haritaMap = new Map(masaDurumHaritasi(isletme, simdi).map((s) => [s.masa.id, s]));
   const siparisListe = aktifSiparisler
     .filter(siparisAktifMi)
     .slice()
@@ -539,110 +538,13 @@ export default function GarsonPage() {
             <p className="mt-3 text-sm text-muted">
               Masa tanımlı değil — yöneticinizden masa eklemesini isteyin.
             </p>
-          ) : masalar.length === 0 ? (
-            <p className="mt-4 rounded-2xl border border-dashed border-line px-4 py-8 text-center text-sm text-muted">
-              Bu filtrede masa yok.
-            </p>
           ) : (
-            <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-              {masalar.map((m) => {
-                const dolu = m.adisyonlar.length > 0;
-                const hazirMi = m.oncelikDurum === "hazir";
-                const harita = haritaMap.get(m.masa.id);
-                const cerceve =
-                  harita != null
-                    ? masaHaritaSinif(harita.durum, harita.uzunBekleme)
-                    : m.cagri
-                      ? "border-amber-400 bg-amber-50 shadow-sm"
-                      : hazirMi
-                        ? "border-emerald-400 bg-emerald-50"
-                        : dolu
-                          ? "border-brand/50 bg-brand/5"
-                          : "border-dashed border-line bg-card";
-                return (
-                  <div
-                    key={m.masa.id}
-                    className={`flex min-h-[8.25rem] flex-col justify-between rounded-3xl border-2 p-3.5 ${cerceve}`}
-                  >
-                    <Link href={`/g/masa/${m.masa.id}`} className="min-w-0">
-                      <div className="flex items-start justify-between gap-1">
-                        <p className="font-semibold leading-tight">{m.masa.ad}</p>
-                        <span
-                          className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide ${
-                            m.cagri
-                              ? "bg-amber-200 text-amber-950"
-                              : hazirMi
-                                ? "bg-emerald-200 text-emerald-950"
-                                : m.oncelikDurum === "yeni"
-                                  ? "bg-sky-100 text-sky-900"
-                                  : m.oncelikDurum === "mutfak"
-                                    ? "bg-orange-100 text-orange-900"
-                                    : "bg-black/5 text-muted"
-                          }`}
-                        >
-                          {m.cagri ? "Çağrı" : durumEtiket(m.oncelikDurum)}
-                        </span>
-                      </div>
-                      {m.cagri ? (
-                        <p className="mt-1 text-xs font-semibold text-amber-900">{cagriEtiket(m.cagri)}</p>
-                      ) : null}
-                      {m.enEski ? (
-                        <p className="mt-1 text-[11px] text-muted">{dakikaOnce(m.enEski, simdi)}</p>
-                      ) : (
-                        <p className="mt-1 text-[11px] text-muted">Boş — sipariş al</p>
-                      )}
-                    </Link>
-                    <div className="mt-2 flex items-end justify-between gap-2">
-                      <div>
-                        {dolu ? (
-                          <>
-                            <p className="text-lg font-semibold tabular-nums leading-none">{formatTl(m.kalan)}</p>
-                            <p className="mt-0.5 text-[11px] text-muted">
-                              {m.adisyonlar.length} adisyon · {m.kalemSayisi} kalem
-                            </p>
-                          </>
-                        ) : masaGuvenlik ? (
-                          <button
-                            type="button"
-                            onClick={() => masaQrAc(m.masa.id)}
-                            className="rounded-full bg-brand px-3 py-2 text-xs font-semibold text-white"
-                          >
-                            QR aç
-                          </button>
-                        ) : (
-                          <Link href={`/g/masa/${m.masa.id}`} className="text-xs font-semibold text-brand underline">
-                            Aç
-                          </Link>
-                        )}
-                      </div>
-                      {m.cagri ? (
-                        <button
-                          type="button"
-                          disabled={islemId === m.cagri.id}
-                          onClick={() =>
-                            m.cagri!.tur === "hesap" && masaGuvenlik
-                              ? void hesapTamamla(m.cagri!.id)
-                              : void patchDurum(m.cagri!.id, "odendi")
-                          }
-                          className="rounded-full bg-amber-800 px-2.5 py-1 text-[11px] font-semibold text-white disabled:opacity-50"
-                        >
-                          {m.cagri.tur === "hesap" && masaGuvenlik ? "Hesap kapat" : "Tamam"}
-                        </button>
-                      ) : hazirMi ? (
-                        <button
-                          type="button"
-                          disabled={islemId === m.masa.id}
-                          onClick={() => masayiServisEt(m.masa.id, m.adisyonlar)}
-                          className="rounded-full bg-emerald-700 px-2.5 py-1 text-[11px] font-semibold text-white disabled:opacity-50"
-                        >
-                          Servis
-                        </button>
-                      ) : null}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
+            <SalonPlaniCanli
+              isletme={isletme}
+              simdi={simdi}
+              className="mt-3"
+              depolamaAnahtari="sofra-salon-gorunum-g"
+            />
           )}
         </section>
 
