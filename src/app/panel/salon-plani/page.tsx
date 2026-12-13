@@ -4,6 +4,8 @@ import { useEffect, useMemo, useState } from "react";
 import { SalonPlaniTuval } from "@/components/SalonPlaniTuval";
 import { useIsletme } from "@/lib/useIsletme";
 import {
+  bolgeMasalar,
+  bolgeMasaSayisiUygula,
   masalariSalonGosterim,
   rotasyonNorm,
   salonBolgelerSirali,
@@ -25,6 +27,17 @@ export default function PanelSalonPlaniPage() {
   const [taslakMasalar, setTaslakMasalar] = useState<Masa[]>([]);
   const [taslakPlan, setTaslakPlan] = useState<SalonPlaniAyar | null>(null);
   const [kirli, setKirli] = useState(false);
+  const [hedefMasaSayisi, setHedefMasaSayisi] = useState("");
+
+  const bolgeMasaAdedi = useMemo(() => {
+    if (!isletme) return 0;
+    const fake = { ...isletme, masalar: taslakMasalar };
+    return bolgeMasalar(fake, bolgeId).length;
+  }, [isletme, taslakMasalar, bolgeId]);
+
+  useEffect(() => {
+    setHedefMasaSayisi(String(bolgeMasaAdedi));
+  }, [bolgeId, bolgeMasaAdedi]);
 
   useEffect(() => {
     if (!isletme) return;
@@ -83,6 +96,36 @@ export default function PanelSalonPlaniPage() {
     onMasaKonum(masaId, { ...salon, bolgeId: yeniBolge });
   }
 
+  function masaSayisiUygula() {
+    if (!isletme || !plan) return;
+    const hedef = parseInt(hedefMasaSayisi, 10);
+    if (!Number.isFinite(hedef) || hedef < 0) {
+      setMesaj("Geçerli bir masa sayısı girin.");
+      return;
+    }
+    const mevcut = bolgeMasaAdedi;
+    if (hedef < mevcut) {
+      const onay = window.confirm(
+        `«${bolgeler.find((b) => b.id === bolgeId)?.ad ?? bolgeId}» bölgesinde ${mevcut - hedef} masa silinecek. Açık adisyonu olan masalar atlanır. Devam edilsin mi?`,
+      );
+      if (!onay) return;
+    }
+    const sonuc = bolgeMasaSayisiUygula(isletme, taslakMasalar, plan, bolgeId, hedef);
+    setTaslakMasalar(sonuc.masalar);
+    setTaslakPlan(sonuc.plan);
+    setKirli(true);
+    const parcalar: string[] = [];
+    if (sonuc.eklendi) parcalar.push(`${sonuc.eklendi} masa eklendi`);
+    if (sonuc.silindi) parcalar.push(`${sonuc.silindi} masa silindi`);
+    if (sonuc.atlanan.length) {
+      parcalar.push(
+        `atlanan: ${sonuc.atlanan.map((a) => a.ad).join(", ")} (açık adisyon)`,
+      );
+    }
+    setMesaj(parcalar.length ? parcalar.join(" · ") : "Masa sayısı güncellendi (taslak). Kaydetmeyi unutmayın.");
+    setHedefMasaSayisi(String(bolgeMasalar({ ...isletme, masalar: sonuc.masalar }, bolgeId).length));
+  }
+
   function kaydetTikla() {
     if (!isletme || !plan) return;
     const kalici = salonPlaniKaliciYap(isletme, taslakMasalar, plan);
@@ -133,6 +176,34 @@ export default function PanelSalonPlaniPage() {
             {b.ad}
           </button>
         ))}
+      </div>
+
+      <div className="flex flex-wrap items-end gap-3 rounded-2xl border border-line bg-card p-4 text-sm">
+        <p className="text-xs font-semibold uppercase tracking-wide text-muted">Masa sayısı (bu bölge)</p>
+        <p className="mt-0.5 text-muted">
+          Şu an <span className="font-semibold text-ink">{bolgeMasaAdedi}</span> masa
+        </p>
+        <div className="mt-2 flex flex-wrap items-center gap-2">
+          <input
+            type="number"
+            min={0}
+            max={99}
+            className="w-24 rounded-lg border border-line px-2 py-1.5 tabular-nums"
+            value={hedefMasaSayisi}
+            onChange={(e) => setHedefMasaSayisi(e.target.value)}
+          />
+          <button
+            type="button"
+            className="rounded-full bg-stone-800 px-4 py-1.5 text-xs font-semibold text-white"
+            onClick={masaSayisiUygula}
+          >
+            Uygula
+          </button>
+        </div>
+        <p className="mt-2 text-[11px] text-muted">
+          Artırınca yeni masalar boş ızgaraya eklenir; mevcut konumlar değişmez. Azaltınca en yüksek numaralı masalar
+          silinir.
+        </p>
       </div>
 
       <div className="flex flex-wrap gap-2 text-xs">

@@ -12,6 +12,7 @@ import {
 import {
   bolgeSabitOgeler,
   rotasyonNorm,
+  salonBolgeIcerikSiniri,
   type MasaSalonYerlesim,
   type MasaSekil,
   type SalonPlaniAyar,
@@ -35,6 +36,8 @@ type Props = {
   onSeciliMasa?: (id: string | null) => void;
   onMasaKonum?: (masaId: string, salon: MasaSalonYerlesim) => void;
   onSabitKonum?: (oge: SalonSabitOge) => void;
+  /** tuval = tüm kanvas; icerik = masalar + sabitler sınırı */
+  fitMod?: "tuval" | "icerik";
   className?: string;
 };
 
@@ -62,9 +65,17 @@ export function SalonPlaniTuval({
   onSeciliMasa,
   onMasaKonum,
   onSabitKonum,
+  fitMod = "icerik",
   className = "",
 }: Props) {
   const sabitler = bolgeSabitOgeler(plan, bolgeId);
+  const icerikSiniri = salonBolgeIcerikSiniri(plan, bolgeId, masalar);
+  const sigdirW =
+    fitMod === "icerik" && icerikSiniri ? icerikSiniri.w : plan.genislik;
+  const sigdirH =
+    fitMod === "icerik" && icerikSiniri ? icerikSiniri.h : plan.yukseklik;
+  const kaydirX = fitMod === "icerik" && icerikSiniri ? icerikSiniri.x : 0;
+  const kaydirY = fitMod === "icerik" && icerikSiniri ? icerikSiniri.y : 0;
   const containerRef = useRef<HTMLDivElement>(null);
   const [olcek, setOlcek] = useState(1);
   const [surukleme, setSurukleme] = useState<Surukleme | null>(null);
@@ -74,17 +85,17 @@ export function SalonPlaniTuval({
     const el = containerRef.current;
     if (!el) return;
     const pad = 12;
-    const kW = (el.clientWidth - pad) / plan.genislik;
-    const kH = (el.clientHeight - pad) / plan.yukseklik;
-    setOlcek(Math.min(1.25, Math.max(0.4, Math.min(kW, kH))));
-  }, [plan.genislik, plan.yukseklik]);
+    const kW = (el.clientWidth - pad) / sigdirW;
+    const kH = (el.clientHeight - pad) / sigdirH;
+    setOlcek(Math.min(2, Math.max(0.55, Math.min(kW, kH))));
+  }, [sigdirW, sigdirH]);
 
   useEffect(() => {
     fitEkran();
     const ro = new ResizeObserver(() => fitEkran());
     if (containerRef.current) ro.observe(containerRef.current);
     return () => ro.disconnect();
-  }, [fitEkran, bolgeId]);
+  }, [fitEkran, bolgeId, masalar.length, fitMod]);
 
   function tuvalKoordinat(clientX: number, clientY: number, rect: DOMRect) {
     const x = (clientX - rect.left) / olcek;
@@ -192,8 +203,8 @@ export function SalonPlaniTuval({
       >
         <div
           style={{
-            width: Math.ceil(plan.genislik * olcek),
-            height: Math.ceil(plan.yukseklik * olcek),
+            width: Math.ceil(sigdirW * olcek),
+            height: Math.ceil(sigdirH * olcek),
           }}
         >
           <div
@@ -203,13 +214,25 @@ export function SalonPlaniTuval({
               height: plan.yukseklik,
               transform: `scale(${olcek})`,
               transformOrigin: "0 0",
+              marginLeft: -kaydirX * olcek,
+              marginTop: -kaydirY * olcek,
             }}
             onPointerMove={pointerMove}
             onPointerUp={pointerUp}
             onPointerCancel={pointerUp}
           >
             <div
-              className="absolute inset-0 rounded-xl border border-stone-300/80 bg-[#faf8f5] shadow-inner"
+              className="absolute rounded-xl border border-stone-300/80 bg-[#faf8f5] shadow-inner"
+              style={
+                icerikSiniri && fitMod === "icerik"
+                  ? {
+                      left: icerikSiniri.x,
+                      top: icerikSiniri.y,
+                      width: icerikSiniri.w,
+                      height: icerikSiniri.h,
+                    }
+                  : { inset: 0 }
+              }
               aria-hidden
             />
 

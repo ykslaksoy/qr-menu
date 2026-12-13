@@ -70,6 +70,7 @@ export default function PanelMasalarPage() {
           isletme={isletme}
           className="mt-4"
           masaHref={(id) => `/g/masa/${id}`}
+          depolamaAnahtari="sofra-salon-gorunum-panel"
         />
       </section>
 

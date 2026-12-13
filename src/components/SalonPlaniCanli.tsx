@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { masaDurumHaritasi } from "@/lib/masa-harita";
 import {
   masalariSalonGosterim,
@@ -18,20 +18,45 @@ type Props = {
   simdi?: number;
   masaHref?: (masaId: string) => string;
   className?: string;
+  /** İlk ziyaret varsayılanı (localStorage yoksa) */
   varsayilan?: Gorunum;
+  /** Cihaz başına Plan/Liste tercihi */
+  depolamaAnahtari?: string;
 };
+
+function gorunumOku(anahtar: string, varsayilan: Gorunum): Gorunum {
+  if (typeof window === "undefined") return varsayilan;
+  const v = localStorage.getItem(anahtar);
+  return v === "plan" ? "plan" : v === "liste" ? "liste" : varsayilan;
+}
 
 export function SalonPlaniCanli({
   isletme,
   simdi = Date.now(),
   masaHref,
   className = "",
-  varsayilan = "plan",
+  varsayilan = "liste",
+  depolamaAnahtari = "sofra-salon-gorunum",
 }: Props) {
   const plan = salonPlaniAl(isletme);
   const bolgeler = salonBolgelerSirali(plan);
   const [bolgeId, setBolgeId] = useState(bolgeler[0]?.id ?? "ic-salon");
   const [gorunum, setGorunum] = useState<Gorunum>(varsayilan);
+
+  const depo = `${depolamaAnahtari}-${isletme.slug}`;
+
+  useEffect(() => {
+    setGorunum(gorunumOku(depo, varsayilan));
+  }, [depo, varsayilan]);
+
+  function gorunumSec(g: Gorunum) {
+    setGorunum(g);
+    try {
+      localStorage.setItem(depo, g);
+    } catch {
+      /* depolama kapalı */
+    }
+  }
 
   const haritaMap = useMemo(
     () => new Map(masaDurumHaritasi(isletme, simdi).map((s) => [s.masa.id, s])),
@@ -54,14 +79,14 @@ export function SalonPlaniCanli({
           <button
             type="button"
             className={`rounded-full px-3 py-1 ${gorunum === "plan" ? "bg-brand text-white" : ""}`}
-            onClick={() => setGorunum("plan")}
+            onClick={() => gorunumSec("plan")}
           >
             Plan
           </button>
           <button
             type="button"
             className={`rounded-full px-3 py-1 ${gorunum === "liste" ? "bg-brand text-white" : ""}`}
-            onClick={() => setGorunum("liste")}
+            onClick={() => gorunumSec("liste")}
           >
             Liste
           </button>

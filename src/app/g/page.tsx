@@ -539,7 +539,12 @@ export default function GarsonPage() {
               Masa tanımlı değil — yöneticinizden masa eklemesini isteyin.
             </p>
           ) : (
-            <SalonPlaniCanli isletme={isletme} simdi={simdi} className="mt-3" varsayilan="plan" />
+            <SalonPlaniCanli
+              isletme={isletme}
+              simdi={simdi}
+              className="mt-3"
+              depolamaAnahtari="sofra-salon-gorunum-g"
+            />
           )}
         </section>
 
