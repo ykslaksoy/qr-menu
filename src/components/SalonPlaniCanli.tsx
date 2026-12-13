@@ -78,17 +78,17 @@ export function SalonPlaniCanli({
         <div className="flex rounded-full border border-line bg-card p-0.5 text-xs font-semibold">
           <button
             type="button"
-            className={`rounded-full px-3 py-1 ${gorunum === "plan" ? "bg-brand text-white" : ""}`}
-            onClick={() => gorunumSec("plan")}
-          >
-            Plan
-          </button>
-          <button
-            type="button"
             className={`rounded-full px-3 py-1 ${gorunum === "liste" ? "bg-brand text-white" : ""}`}
             onClick={() => gorunumSec("liste")}
           >
             Liste
+          </button>
+          <button
+            type="button"
+            className={`rounded-full px-3 py-1 ${gorunum === "plan" ? "bg-brand text-white" : ""}`}
+            onClick={() => gorunumSec("plan")}
+          >
+            Plan
           </button>
         </div>
         {bolgeler.length > 1 ? (
