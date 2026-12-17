@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { masaDurumHaritasi } from "@/lib/masa-harita";
 import {
   masalariSalonGosterim,
@@ -9,6 +9,7 @@ import {
 } from "@/lib/salon-plani";
 import { MasaDurumHaritasi } from "@/components/MasaDurumHaritasi";
 import { SalonPlaniTuval } from "@/components/SalonPlaniTuval";
+import type { MasaHaritaSatir } from "@/lib/masa-harita";
 import type { Isletme } from "@/lib/store";
 
 type Gorunum = "plan" | "liste";
@@ -25,6 +26,8 @@ type Props = {
   masaIdWhitelist?: Set<string>;
   vurguMasaIdler?: Set<string>;
   garsonAdMap?: Map<string, string>;
+  /** Boş masa kartı altı (ör. garson «QR aç») */
+  masaAltIcerik?: (satir: MasaHaritaSatir) => ReactNode;
 };
 
 function gorunumOku(anahtar: string, varsayilan: Gorunum): Gorunum {
@@ -43,6 +46,7 @@ export function SalonPlaniCanli({
   masaIdWhitelist,
   vurguMasaIdler,
   garsonAdMap,
+  masaAltIcerik,
 }: Props) {
   const plan = salonPlaniAl(isletme);
   const bolgeler = salonBolgelerSirali(plan);
@@ -130,6 +134,7 @@ export function SalonPlaniCanli({
           href={masaHref}
           garsonAdMap={garsonAdMap}
           vurguMasaIdler={vurguMasaIdler}
+          altIcerik={masaAltIcerik}
           className="mt-3"
         />
       ) : (

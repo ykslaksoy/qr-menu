@@ -7,8 +7,11 @@ import {
   bolgeMasalar,
   bolgeMasaSayisiUygula,
   masalariSalonGosterim,
+  MASA_SEKIL_ETIKET,
+  masalaraSalonSekilUygula,
   rotasyonNorm,
   salonBolgelerSirali,
+  salonMasaSekli,
   salonPlaniKaliciYap,
   salonPlaniAl,
   yeniSabitOge,
@@ -152,7 +155,7 @@ export default function PanelSalonPlaniPage() {
         <div>
           <h1 className="font-[family-name:var(--font-baslik)] text-3xl font-semibold">Salon planı</h1>
           <p className="mt-1 text-muted">
-            Masaları sürükleyip bırakın; şekil ve döndürme seçili masadan. Kaydetmeden garson ekranı değişmez.
+            Masaları sürükleyip bırakın; tüm masalar aynı şekilde çizilir. Kaydetmeden garson ekranı değişmez.
           </p>
         </div>
         <button
@@ -168,6 +171,31 @@ export default function PanelSalonPlaniPage() {
       {mesaj ? (
         <p className="rounded-xl bg-brand/10 px-3 py-2 text-sm font-medium text-brand">{mesaj}</p>
       ) : null}
+
+      <div className="flex flex-wrap items-end gap-3 rounded-2xl border border-line bg-card p-4">
+        <label className="block min-w-[12rem]">
+          <span className="text-xs font-semibold uppercase tracking-wide text-muted">Tüm masa şekli</span>
+          <select
+            className="mt-1 w-full rounded-lg border border-line px-2 py-2 text-sm"
+            value={salonMasaSekli(plan)}
+            onChange={(e) => {
+              const sekil = e.target.value as MasaSekil;
+              setTaslakPlan({ ...plan, masaSekli: sekil, duzenlendi: true });
+              setTaslakMasalar(masalaraSalonSekilUygula(taslakMasalar, sekil));
+              setKirli(true);
+            }}
+          >
+            {(Object.keys(MASA_SEKIL_ETIKET) as MasaSekil[]).map((s) => (
+              <option key={s} value={s}>
+                {MASA_SEKIL_ETIKET[s]}
+              </option>
+            ))}
+          </select>
+        </label>
+        <p className="text-xs text-muted">
+          Plan düzenleyici, panel ve garson ekranındaki kuşbakışı Plan görünümünde geçerlidir.
+        </p>
+      </div>
 
       <div className="flex flex-wrap gap-2">
         {bolgeler.map((b) => (
@@ -275,40 +303,13 @@ export default function PanelSalonPlaniPage() {
                 ))}
               </select>
             </label>
-            <label className="block">
-              Şekil
-              <select
-                className="mt-1 w-full rounded-lg border border-line px-2 py-2"
-                value={seciliMasa.salon?.sekil ?? "dikdortgen"}
-                onChange={(e) => masaOzellikPatch({ sekil: e.target.value as MasaSekil })}
-              >
-                <option value="kare">Kare</option>
-                <option value="dikdortgen">Dikdörtgen</option>
-                <option value="yuvarlak">Yuvarlak</option>
-              </select>
-            </label>
-            <label className="block">
-              Genişlik
-              <input
-                type="number"
-                min={48}
-                max={240}
-                className="mt-1 w-full rounded-lg border border-line px-2 py-1"
-                value={seciliMasa.salon?.w ?? 96}
-                onChange={(e) => masaOzellikPatch({ w: Number(e.target.value) })}
-              />
-            </label>
-            <label className="block">
-              Yükseklik
-              <input
-                type="number"
-                min={48}
-                max={200}
-                className="mt-1 w-full rounded-lg border border-line px-2 py-1"
-                value={seciliMasa.salon?.h ?? 80}
-                onChange={(e) => masaOzellikPatch({ h: Number(e.target.value) })}
-              />
-            </label>
+            <p className="text-xs text-muted sm:col-span-2">
+              Şekil:{" "}
+              <span className="font-semibold text-ink">
+                {MASA_SEKIL_ETIKET[salonMasaSekli(plan)]}
+              </span>{" "}
+              (tüm masalar)
+            </p>
           </div>
           <button
             type="button"
