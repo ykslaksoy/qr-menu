@@ -4,11 +4,13 @@ Grok mobildeki ajan sohbetleri burada **tam metin** tutulur. Cursor **Merkez** a
 
 ## Canlı günlük
 
-- Dosya: [`log.jsonl`](./log.jsonl) (her satır bir JSON)
-- Dal: **`merkez-sohbet`** (yalnızca bu dosya güncellenir; `main` kirlenmez)
+- Tüm ajanlar: [`log.jsonl`](./log.jsonl)
+- **Etsy Lamba akışı:** [`etsy-lamba.jsonl`](./etsy-lamba.jsonl) — ayrıntı [ETSY-AKIS.md](./ETSY-AKIS.md)
+- Dal: **`merkez-sohbet`** (`main` kirlenmez)
 
-Web editör:  
-https://github.com/ykslaksoy/qr-menu/edit/merkez-sohbet/merkez-grok/log.jsonl
+Web editörler:  
+https://github.com/ykslaksoy/qr-menu/edit/merkez-sohbet/merkez-grok/log.jsonl  
+https://github.com/ykslaksoy/qr-menu/edit/merkez-sohbet/merkez-grok/etsy-lamba.jsonl
 
 ## Satır formatı
 
