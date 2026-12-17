@@ -22,6 +22,7 @@ import {
 import { efektifPlanId, ozellikAcikMiIsletme } from "@/lib/plan-kilit";
 import { siparisBipCal } from "@/lib/siparis-bip";
 import { masaGuvenlikAl } from "@/lib/masa-guvenlik";
+import type { MasaHaritaSatir } from "@/lib/masa-harita";
 import { SalonPlaniCanli } from "@/components/SalonPlaniCanli";
 import { adisyonKalan, siparisAktifMi, type Siparis } from "@/lib/store";
 import { GarsonAnlikKampanya } from "@/components/GarsonAnlikKampanya";
@@ -121,6 +122,20 @@ export default function GarsonPage() {
       setToast("Masa oturumu açıldı");
     },
     [masaOturumApi],
+  );
+
+  const masaAltIcerik = useCallback(
+    (s: MasaHaritaSatir) =>
+      masaGuvenlik && s.durum === "bos" ? (
+        <button
+          type="button"
+          onClick={() => void masaQrAc(s.masa.id)}
+          className="rounded-full bg-brand px-3 py-2 text-xs font-semibold text-white"
+        >
+          QR aç
+        </button>
+      ) : null,
+    [masaGuvenlik, masaQrAc],
   );
 
   const yukle = useCallback(async () => {
@@ -640,6 +655,7 @@ export default function GarsonPage() {
               masaIdWhitelist={filtre !== "tumu" || ara.trim() ? masaIdWhitelist : undefined}
               vurguMasaIdler={vurguMasaIdler}
               garsonAdMap={garsonAdMap}
+              masaAltIcerik={masaGuvenlik ? masaAltIcerik : undefined}
             />
           )}
         </section>
