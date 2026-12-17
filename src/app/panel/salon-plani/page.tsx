@@ -17,6 +17,7 @@ import {
   type SalonPlaniAyar,
   type SalonSabitOge,
 } from "@/lib/salon-plani";
+import { masaTekSorumluAta, type GarsonOzet } from "@/lib/sorumlu-masa";
 import type { Masa } from "@/lib/store";
 
 export default function PanelSalonPlaniPage() {
@@ -28,6 +29,14 @@ export default function PanelSalonPlaniPage() {
   const [taslakPlan, setTaslakPlan] = useState<SalonPlaniAyar | null>(null);
   const [kirli, setKirli] = useState(false);
   const [hedefMasaSayisi, setHedefMasaSayisi] = useState("");
+  const [garsonlar, setGarsonlar] = useState<GarsonOzet[]>([]);
+
+  useEffect(() => {
+    if (!isletme) return;
+    void fetch(`/api/m/${isletme.slug}/garsonlar`)
+      .then((r) => r.json())
+      .then((v: { garsonlar: GarsonOzet[] }) => setGarsonlar(v.garsonlar ?? []));
+  }, [isletme]);
 
   const bolgeMasaAdedi = useMemo(() => {
     if (!isletme) return 0;
@@ -243,6 +252,25 @@ export default function PanelSalonPlaniPage() {
                 {bolgeler.map((b) => (
                   <option key={b.id} value={b.id}>
                     {b.ad}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="block">
+              Sorumlu garson
+              <select
+                className="mt-1 w-full rounded-lg border border-line px-2 py-2"
+                value={seciliMasa.sorumluGarsonIdler?.[0] ?? ""}
+                onChange={(e) => {
+                  const son = masaTekSorumluAta(taslakMasalar, [seciliMasa.id], e.target.value);
+                  setTaslakMasalar(son);
+                  setKirli(true);
+                }}
+              >
+                <option value="">— Atanmamış —</option>
+                {garsonlar.map((g) => (
+                  <option key={g.userId} value={g.userId}>
+                    {g.ad}
                   </option>
                 ))}
               </select>

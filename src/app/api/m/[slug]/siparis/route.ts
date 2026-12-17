@@ -4,7 +4,7 @@ import {
   isletmePersonelKontrol,
   isletmeSlugIleGetir,
 } from "@/lib/auth-server";
-import { canliYayin } from "@/lib/canli-bus";
+import { canliYayinMasa } from "@/lib/sorumlu-masa";
 import { GARSON_DURUMLAR, MUTFAK_DURUMLAR, siparisApiModu } from "@/lib/mod";
 import { siparisKabulEdilirMi } from "@/lib/plan-kilit";
 import { dijitalAdisyonAktifMi, garsonHizliServisEkle, garsonHizliServisGeriAl } from "@/lib/dijital-adisyon";
@@ -106,7 +106,12 @@ export async function POST(req: Request, { params }: Params) {
       });
       if (!kayit) return NextResponse.json({ hata: "İşletme bulunamadı" }, { status: 404 });
       const masa = kayit.isletme.masalar.find((m) => m.id === body.masaId);
-      canliYayin(slug, { tur: "siparis", masaAd: masa?.ad, durum: "iptal", ts: Date.now() });
+      canliYayinMasa(slug, kayit.isletme, body.masaId, {
+        tur: "siparis",
+        masaAd: masa?.ad,
+        durum: "iptal",
+        ts: Date.now(),
+      });
       return NextResponse.json({ ok: true, geriAlindi: true });
     } catch (e) {
       const msg = e instanceof Error ? e.message : "Geri alınamadı";
@@ -141,7 +146,12 @@ export async function POST(req: Request, { params }: Params) {
       });
       if (!kayit) return NextResponse.json({ hata: "İşletme bulunamadı" }, { status: 404 });
       const masa = kayit.isletme.masalar.find((m) => m.id === body.masaId);
-      canliYayin(slug, { tur: "siparis", masaAd: masa?.ad, durum: "servis", ts: Date.now() });
+      canliYayinMasa(slug, kayit.isletme, body.masaId, {
+        tur: "siparis",
+        masaAd: masa?.ad,
+        durum: "servis",
+        ts: Date.now(),
+      });
       return NextResponse.json({ ok: true, uyari: kabul.uyari });
     } catch (e) {
       const msg = e instanceof Error ? e.message : "Kaydedilemedi";
@@ -191,7 +201,15 @@ export async function POST(req: Request, { params }: Params) {
       });
       if (!kayit) return NextResponse.json({ hata: "İşletme bulunamadı" }, { status: 404 });
       const masa = kayit.isletme.masalar.find((m) => m.id === body.masaId);
-      canliYayin(slug, { tur: "cagri", masaAd: masa?.ad, ts: Date.now() });
+      const yeniCagri = kayit.isletme.siparisler
+        .filter((s) => s.masaId === body.masaId && (s.tur === "garson" || s.tur === "hesap"))
+        .sort((a, b) => b.olusturulma - a.olusturulma)[0];
+      canliYayinMasa(slug, kayit.isletme, body.masaId, {
+        tur: "cagri",
+        masaAd: masa?.ad,
+        siparisId: yeniCagri?.id,
+        ts: Date.now(),
+      });
       return NextResponse.json({ ok: true, tur: siparisTur, uyari: kabul.uyari });
     } catch {
       return NextResponse.json({ hata: "Çağrı kaydedilemedi — tekrar deneyin" }, { status: 409 });
@@ -226,7 +244,13 @@ export async function POST(req: Request, { params }: Params) {
       );
       if (!kayit) return NextResponse.json({ hata: "İşletme bulunamadı" }, { status: 404 });
       const acik = masaAcikAdisyon(kayit.isletme, body.masaId);
-      canliYayin(slug, { tur: "siparis", masaAd: acik?.masaAd, durum: acik?.durum, ts: Date.now() });
+      canliYayinMasa(slug, kayit.isletme, body.masaId, {
+        tur: "siparis",
+        masaAd: acik?.masaAd,
+        siparisId: acik?.id,
+        durum: acik?.durum,
+        ts: Date.now(),
+      });
       return NextResponse.json({ ok: true, siparisId: acik?.id, uyari: kabul.uyari });
     } catch {
       return NextResponse.json({ hata: "Sipariş kaydedilemedi — tekrar deneyin" }, { status: 409 });
@@ -305,7 +329,13 @@ export async function POST(req: Request, { params }: Params) {
     });
     if (!kayit) return NextResponse.json({ hata: "İşletme bulunamadı" }, { status: 404 });
     const acik = masaAcikAdisyon(kayit.isletme, body.masaId);
-    canliYayin(slug, { tur: "siparis", masaAd: acik?.masaAd, durum: acik?.durum, ts: Date.now() });
+    canliYayinMasa(slug, kayit.isletme, body.masaId, {
+      tur: "siparis",
+      masaAd: acik?.masaAd,
+      siparisId: acik?.id,
+      durum: acik?.durum,
+      ts: Date.now(),
+    });
     return NextResponse.json({
       ok: true,
       siparisId: acik?.id ?? kayit.isletme.siparisler[0]?.id,
@@ -506,7 +536,12 @@ export async function PATCH(req: Request, { params }: Params) {
     if (!kayit) return NextResponse.json({ hata: "İşletme bulunamadı" }, { status: 404 });
     if (body.durum === "hazir") {
       const s = kayit.isletme.siparisler.find((x) => x.id === body.siparisId);
-      canliYayin(slug, { tur: "hazir", masaAd: s?.masaAd, ts: Date.now() });
+      canliYayinMasa(slug, kayit.isletme, s?.masaId, {
+        tur: "hazir",
+        masaAd: s?.masaAd,
+        siparisId: s?.id,
+        ts: Date.now(),
+      });
     }
     return NextResponse.json({ ok: true });
   } catch (e) {

@@ -8,7 +8,7 @@ import {
   type SiparisDurum,
 } from "@/lib/store";
 
-export type GarsonFiltre = "tumu" | "acik" | "bos" | "cagri" | "hazir" | "mutfak";
+export type GarsonFiltre = "tumu" | "benim" | "acik" | "bos" | "cagri" | "hazir" | "mutfak";
 
 export type MasaIstasyon = {
   masa: Masa;
@@ -112,10 +112,12 @@ export function istasyonFiltrele(
   liste: MasaIstasyon[],
   filtre: GarsonFiltre,
   ara: string,
+  benimMasaIdler?: Set<string>,
 ): MasaIstasyon[] {
   const q = ara.trim().toLocaleLowerCase("tr-TR");
   return liste.filter((m) => {
     if (q && !m.masa.ad.toLocaleLowerCase("tr-TR").includes(q)) return false;
+    if (filtre === "benim" && benimMasaIdler && !benimMasaIdler.has(m.masa.id)) return false;
     if (filtre === "acik") return m.adisyonlar.length > 0;
     if (filtre === "bos") return m.adisyonlar.length === 0 && !m.cagri;
     if (filtre === "cagri") return Boolean(m.cagri);

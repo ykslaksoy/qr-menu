@@ -22,6 +22,9 @@ type Props = {
   varsayilan?: Gorunum;
   /** Cihaz başına Plan/Liste tercihi */
   depolamaAnahtari?: string;
+  masaIdWhitelist?: Set<string>;
+  vurguMasaIdler?: Set<string>;
+  garsonAdMap?: Map<string, string>;
 };
 
 function gorunumOku(anahtar: string, varsayilan: Gorunum): Gorunum {
@@ -37,6 +40,9 @@ export function SalonPlaniCanli({
   className = "",
   varsayilan = "liste",
   depolamaAnahtari = "sofra-salon-gorunum",
+  masaIdWhitelist,
+  vurguMasaIdler,
+  garsonAdMap,
 }: Props) {
   const plan = salonPlaniAl(isletme);
   const bolgeler = salonBolgelerSirali(plan);
@@ -68,9 +74,13 @@ export function SalonPlaniCanli({
     [isletme, bolgeId],
   );
 
-  const satirlar = masaDurumHaritasi(isletme, simdi).filter(
-    (s) => (s.masa.salon?.bolgeId ?? "ic-salon") === bolgeId,
-  );
+  const satirlar = masaDurumHaritasi(isletme, simdi)
+    .filter((s) => (s.masa.salon?.bolgeId ?? "ic-salon") === bolgeId)
+    .filter((s) => !masaIdWhitelist || masaIdWhitelist.has(s.masa.id));
+
+  const masalarFiltre = masaIdWhitelist
+    ? masalar.filter((m) => masaIdWhitelist.has(m.id))
+    : masalar;
 
   return (
     <div className={className}>
@@ -118,6 +128,8 @@ export function SalonPlaniCanli({
           simdi={simdi}
           satirlar={satirlar.length ? satirlar : undefined}
           href={masaHref}
+          garsonAdMap={garsonAdMap}
+          vurguMasaIdler={vurguMasaIdler}
           className="mt-3"
         />
       ) : (
@@ -125,10 +137,12 @@ export function SalonPlaniCanli({
           className="mt-3"
           plan={plan}
           bolgeId={bolgeId}
-          masalar={masalar}
+          masalar={masalarFiltre}
           haritaMap={haritaMap}
           simdi={simdi}
           masaHref={masaHref}
+          garsonAdMap={garsonAdMap}
+          vurguMasaIdler={vurguMasaIdler}
           mod="goruntule"
         />
       )}

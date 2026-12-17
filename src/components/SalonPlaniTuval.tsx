@@ -18,6 +18,7 @@ import {
   type SalonPlaniAyar,
   type SalonSabitOge,
 } from "@/lib/salon-plani";
+import { garsonBasHarfi } from "@/lib/sorumlu-masa";
 import type { Masa } from "@/lib/store";
 
 type Surukleme =
@@ -38,6 +39,8 @@ type Props = {
   onSabitKonum?: (oge: SalonSabitOge) => void;
   /** tuval = tüm kanvas; icerik = masalar + sabitler sınırı */
   fitMod?: "tuval" | "icerik";
+  garsonAdMap?: Map<string, string>;
+  vurguMasaIdler?: Set<string>;
   className?: string;
 };
 
@@ -66,6 +69,8 @@ export function SalonPlaniTuval({
   onMasaKonum,
   onSabitKonum,
   fitMod = "icerik",
+  garsonAdMap,
+  vurguMasaIdler,
   className = "",
 }: Props) {
   const sabitler = bolgeSabitOgeler(plan, bolgeId);
@@ -263,14 +268,29 @@ export function SalonPlaniTuval({
                   ? masaHaritaSinif(harita.durum, harita.uzunBekleme)
                   : "border-dashed border-line bg-white/90";
               const secili = seciliMasaId === masa.id;
+              const vurgu = vurguMasaIdler?.has(masa.id);
+              const sorumlular = masa.sorumluGarsonIdler ?? [];
               const icerik = (
                 <div
-                  className={`flex h-full w-full flex-col items-center justify-center border-2 p-1 text-center shadow-sm ${sekilSinif(s.sekil)} ${cerceve} ${secili ? "ring-2 ring-brand ring-offset-1" : ""} ${mod === "duzenle" ? "cursor-grab active:cursor-grabbing" : "hover:brightness-[0.98]"}`}
+                  className={`flex h-full w-full flex-col items-center justify-center border-2 p-1 text-center shadow-sm ${sekilSinif(s.sekil)} ${cerceve} ${secili ? "ring-2 ring-brand ring-offset-1" : ""} ${vurgu ? "ring-2 ring-amber-500 ring-offset-1" : ""} ${mod === "duzenle" ? "cursor-grab active:cursor-grabbing" : "hover:brightness-[0.98]"}`}
                   style={{
                     transform: `rotate(${rotasyonNorm(s.rotasyon)}deg)`,
                   }}
                 >
                   <span className="text-[11px] font-bold leading-tight">{masa.ad}</span>
+                  {sorumlular.length ? (
+                    <span className="mt-0.5 flex flex-wrap justify-center gap-0.5">
+                      {sorumlular.map((uid) => (
+                        <span
+                          key={uid}
+                          className="rounded-full bg-stone-900/85 px-1 text-[8px] font-bold text-white"
+                          title={garsonAdMap?.get(uid)}
+                        >
+                          {garsonBasHarfi(garsonAdMap?.get(uid) ?? "?")}
+                        </span>
+                      ))}
+                    </span>
+                  ) : null}
                   {harita && mod === "goruntule" ? (
                     <>
                       <span className="mt-0.5 text-[9px] font-semibold uppercase opacity-80">

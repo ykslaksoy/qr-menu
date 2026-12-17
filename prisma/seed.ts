@@ -3,6 +3,7 @@ import bcrypt from "bcryptjs";
 import { ornekSiparislerEkle } from "../src/lib/admin-server";
 import { hazirMenuIlgiliUrunlerle } from "../src/lib/hazir-menu";
 import { demoKadikoySalonUygula } from "../src/lib/salon-plani";
+import { demoSorumluGarsonlaraBol } from "../src/lib/sorumlu-masa";
 import { idUret, ornekIsletme, type Isletme, type Siparis } from "../src/lib/store";
 import { uruneSecenekleriIsle } from "../src/lib/urun-secenekleri";
 
@@ -265,7 +266,7 @@ async function main() {
     },
   });
 
-  await prisma.user.create({
+  const garson2 = await prisma.user.create({
     data: {
       email: garson2Email,
       passwordHash: await bcrypt.hash(personelSifre, 10),
@@ -273,6 +274,12 @@ async function main() {
         create: { isletmeId, rol: "GARSON" },
       },
     },
+  });
+
+  const demoVeriSorumlu = demoSorumluGarsonlaraBol(isletmeVeri, garson.id, garson2.id);
+  await prisma.isletme.update({
+    where: { id: isletmeId },
+    data: { veri: JSON.stringify(demoVeriSorumlu) },
   });
 
   const mutfak = await prisma.user.create({

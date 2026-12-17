@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { isletmeAtomikGuncelle, isletmePersonelKontrol, isletmeSlugIleGetir } from "@/lib/auth-server";
-import { canliYayin } from "@/lib/canli-bus";
+import { canliYayinMasa } from "@/lib/sorumlu-masa";
 import {
   adisyonKalemItirazAc,
   adisyonKalemItirazKapat,
@@ -210,7 +210,16 @@ export async function POST(req: Request, { params }: Params) {
       });
       if (!kayit) return NextResponse.json({ hata: "İşletme bulunamadı" }, { status: 404 });
       const masa = kayit.isletme.masalar.find((m) => m.id === body.masaId);
-      canliYayin(slug, { tur: "siparis", masaAd: masa?.ad, durum: "yeni", ts: Date.now() });
+      const son = kayit.isletme.siparisler.find(
+        (s) => s.masaId === body.masaId && s.durum === "yeni",
+      );
+      canliYayinMasa(slug, kayit.isletme, body.masaId, {
+        tur: "siparis",
+        masaAd: masa?.ad,
+        siparisId: son?.id,
+        durum: "yeni",
+        ts: Date.now(),
+      });
       return NextResponse.json({ ok: true, ...turleriJson(kayit.isletme, body.masaId, body.cihazId) });
     } catch (e) {
       const msg = e instanceof Error ? e.message : "Hata";
@@ -230,7 +239,11 @@ export async function POST(req: Request, { params }: Params) {
       });
       if (!kayit) return NextResponse.json({ hata: "İşletme bulunamadı" }, { status: 404 });
       const masa = kayit.isletme.masalar.find((m) => m.id === body.masaId);
-      canliYayin(slug, { tur: "adisyon_itiraz", masaAd: masa?.ad, ts: Date.now() });
+      canliYayinMasa(slug, kayit.isletme, body.masaId, {
+        tur: "adisyon_itiraz",
+        masaAd: masa?.ad,
+        ts: Date.now(),
+      });
       return NextResponse.json({ ok: true });
     } catch (e) {
       const msg = e instanceof Error ? e.message : "Hata";

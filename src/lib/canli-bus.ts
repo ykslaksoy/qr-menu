@@ -1,11 +1,45 @@
 /** SSE / canlı olay otobüsü — personel ekranları (garson / mutfak). */
 
 export type CanliOlay =
-  | { tur: "siparis"; masaAd?: string; durum?: string; ts: number }
-  | { tur: "cagri"; masaAd?: string; ts: number }
-  | { tur: "hazir"; masaAd?: string; ts: number }
-  | { tur: "masa_talep"; masaAd?: string; ts: number }
-  | { tur: "adisyon_itiraz"; masaAd?: string; ts: number }
+  | {
+      tur: "siparis";
+      masaAd?: string;
+      masaId?: string;
+      siparisId?: string;
+      sorumluGarsonIdler?: string[];
+      durum?: string;
+      ts: number;
+    }
+  | {
+      tur: "cagri";
+      masaAd?: string;
+      masaId?: string;
+      siparisId?: string;
+      sorumluGarsonIdler?: string[];
+      ts: number;
+    }
+  | {
+      tur: "hazir";
+      masaAd?: string;
+      masaId?: string;
+      siparisId?: string;
+      sorumluGarsonIdler?: string[];
+      ts: number;
+    }
+  | {
+      tur: "masa_talep";
+      masaAd?: string;
+      masaId?: string;
+      sorumluGarsonIdler?: string[];
+      ts: number;
+    }
+  | {
+      tur: "adisyon_itiraz";
+      masaAd?: string;
+      masaId?: string;
+      sorumluGarsonIdler?: string[];
+      ts: number;
+    }
   | { tur: "menu_guncelle"; ts: number }
   | {
       tur: "kampanya_basla";
