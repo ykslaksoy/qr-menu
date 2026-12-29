@@ -1,33 +1,38 @@
-# Postgres geçişi
+# Postgres (Neon) — kalıcı veritabanı
 
-Geliştirme varsayılanı **SQLite** (`DATABASE_URL=file:./dev.db`, şema `prisma/schema.prisma`).
+Üretim ve geliştirme varsayılanı **PostgreSQL** (`prisma/schema.prisma`). SQLite `prisma/seed.db` artık kullanılmaz (eski serverless bootstrap).
 
-## Yerel Postgres
+## Ortam değişkenleri
+
+| Değişken | Zorunlu | Açıklama |
+|----------|---------|----------|
+| `DATABASE_URL` | Evet | Uygulama bağlantısı. Neon’da genelde **pooled** URL (`?sslmode=require`) |
+| `DIRECT_URL` | Neon pooled kullanıyorsanız | `prisma migrate deploy` için **doğrudan** bağlantı. Yerelde pool yoksa `DATABASE_URL` ile aynı olabilir |
+
+Örnek: [.env.example](../.env.example)
+
+## Yerel geliştirme
 
 ```bash
-# repo kökü
 docker compose up -d postgres
+cp .env.example .env   # DATABASE_URL ve DIRECT_URL'yi localhost olarak düzenleyin
 
-# flat-qrmonu kökünde (veya monorepo'da uygulamalar/web)
-export DATABASE_URL="postgresql://sofra:sofra@localhost:5432/sofra?schema=public"
-npm run db:postgres:push
-DATABASE_URL="postgresql://sofra:sofra@localhost:5432/sofra?schema=public" npm run db:seed:all
+npm run db:migrate:dev   # ilk kurulum / şema değişikliği
+npm run db:seed:postgres # migrate + demo seed (Cafe Ada + Neşe)
+npm run dev
 ```
 
-## Komutlar
+Tek seferlik seed (migrate zaten uygulandıysa):
 
-| Komut | Açıklama |
-|-------|----------|
-| `pnpm db:push` | SQLite şema senkronu (dev) |
-| `pnpm db:postgres:push` | Postgres şema senkronu (`schema.postgres.prisma`) |
-| `pnpm db:seed:ship` | SQLite seed + `prisma/seed.db` (Vercel bootstrap) |
+```bash
+npm run db:seed:all
+```
 
-`DATABASE_URL` `postgresql://` ile başlıyorsa uygulama `/tmp` seed kopyalama adımını atlar (`src/lib/prisma.ts`).
+## Deploy (Vercel)
 
-## Üretim
+1. Neon projesi oluşturun; pooled + direct connection string’leri alın.
+2. Vercel → Settings → Environment Variables: `DATABASE_URL`, `DIRECT_URL`, `SOFRA_SESSION_SECRET`.
+3. `npm run build` sırasında `DATABASE_URL` Postgres ise `prisma migrate deploy` çalışır.
+4. İlk kurulumda bir kez seed: `DATABASE_URL=... DIRECT_URL=... npm run db:seed:all` (lokal veya CI job).
 
-1. Managed Postgres URL’ini `DATABASE_URL` olarak verin.
-2. Deploy öncesi `pnpm db:postgres:push` (veya ileride `migrate deploy`).
-3. İlk kurulumda seed: `pnpm db:seed` (aynı `DATABASE_URL` ile).
-
-SQLite `seed.db` yalnızca serverless SQLite bootstrap için paketlenir; Postgres ortamında kullanılmaz.
+Build, Postgres URL olmadan da geçer (migrate atlanır); production’da mutlaka env tanımlayın.

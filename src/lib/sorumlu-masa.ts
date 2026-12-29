@@ -35,7 +35,9 @@ export function garsonBasHarfi(ad: string): string {
   return t.slice(0, 2).toLocaleUpperCase("tr-TR");
 }
 
-export function garsonGorunenAd(email: string): string {
+export function garsonGorunenAd(email: string, kayitliAd?: string | null): string {
+  const kayitli = kayitliAd?.trim();
+  if (kayitli) return kayitli;
   const yerel = email.split("@")[0] ?? email;
   return yerel.replace(/\./g, " ").replace(/\d+$/, "").trim() || email;
 }

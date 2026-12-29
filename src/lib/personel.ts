@@ -10,10 +10,10 @@ export const PERSONEL_ROL_ETIKET: Record<IsletmeRol, string> = {
 
 export const PERSONEL_ROL_SECENEKLERI: IsletmeRol[] = ["GARSON", "MUTFAK", "YONETICI"];
 
-export function personelGorunenAd(ad: string, email: string): string {
+export function personelGorunenAd(ad: string, email: string, userAd?: string | null): string {
   const t = ad.trim();
   if (t) return t;
-  return garsonGorunenAd(email);
+  return garsonGorunenAd(email, userAd);
 }
 
 export function personelSorumluluklariTemizle(isletme: Isletme, userId: string): Isletme {
