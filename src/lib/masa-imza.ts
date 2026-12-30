@@ -97,5 +97,6 @@ export function katilQrTokenCoz(
 }
 
 export function postgresMi() {
-  return Boolean(process.env.DATABASE_URL?.startsWith("postgresql://"));
+  const u = process.env.DATABASE_URL ?? "";
+  return u.startsWith("postgresql://") || u.startsWith("postgres://");
 }

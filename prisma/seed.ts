@@ -259,6 +259,7 @@ async function main() {
   const garson = await prisma.user.create({
     data: {
       email: garsonEmail,
+      ad: "Ahmet",
       passwordHash: await bcrypt.hash(personelSifre, 10),
       uyelikler: {
         create: { isletmeId, rol: "GARSON", ad: "Ahmet" },
@@ -269,6 +270,7 @@ async function main() {
   const garson2 = await prisma.user.create({
     data: {
       email: garson2Email,
+      ad: "Mehmet",
       passwordHash: await bcrypt.hash(personelSifre, 10),
       uyelikler: {
         create: { isletmeId, rol: "GARSON", ad: "Mehmet" },

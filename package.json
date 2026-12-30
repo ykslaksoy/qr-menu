@@ -4,15 +4,18 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "build": "prisma generate && next build --webpack",
+    "build": "prisma generate && node scripts/prisma-build.mjs && next build --webpack",
     "start": "next start",
     "lint": "eslint",
-    "db:push": "prisma db push",
-    "db:postgres:push": "prisma db push --schema=prisma/schema.postgres.prisma",
+    "db:migrate": "prisma migrate deploy",
+    "db:migrate:dev": "prisma migrate dev",
     "db:seed": "tsx prisma/seed.ts",
     "db:seed:all": "tsx prisma/seed.ts && tsx prisma/seed-nese.ts",
-    "db:seed:ship": "DATABASE_URL=file:./dev.db prisma db push --skip-generate && DATABASE_URL=file:./dev.db tsx prisma/seed.ts && DATABASE_URL=file:./dev.db tsx prisma/seed-nese.ts && cp prisma/dev.db prisma/seed.db",
+    "db:seed:postgres": "prisma migrate deploy && npm run db:seed:all",
     "postinstall": "prisma generate"
+  },
+  "prisma": {
+    "seed": "tsx prisma/seed.ts"
   },
   "dependencies": {
     "@prisma/client": "^6.8.2",

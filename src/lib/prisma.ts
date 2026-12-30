@@ -7,13 +7,17 @@ const globalForPrisma = globalThis as unknown as {
   sofraDbHazir: boolean | undefined;
 };
 
+export function postgresMi(url = process.env.DATABASE_URL): boolean {
+  return Boolean(url?.startsWith("postgresql://") || url?.startsWith("postgres://"));
+}
+
 function vercelMi() {
   return Boolean(process.env.VERCEL || process.env.VERCEL_ENV);
 }
 
-/** Serverless'ta kalıcı disk yok; seed'i /tmp'ye kopyala. */
+/** @deprecated Üretim Postgres kullanır; yalnızca eski SQLite önizleme / yerel dosya yolu. */
 function vercelSqliteHazirla() {
-  if (process.env.DATABASE_URL?.startsWith("postgresql://")) return;
+  if (postgresMi()) return;
   if (!vercelMi() || globalForPrisma.sofraDbHazir) return;
 
   const hedef = "/tmp/sofra.db";
@@ -30,7 +34,7 @@ function vercelSqliteHazirla() {
     const kaynak = adaylar.find((p) => existsSync(p));
     if (!kaynak) {
       throw new Error(
-        `Sofra seed.db bulunamadı (cwd=${cwd}). Aranan: ${adaylar.join(", ")}`,
+        `Sofra seed.db bulunamadı (cwd=${cwd}). Postgres için DATABASE_URL ayarlayın. Aranan: ${adaylar.join(", ")}`,
       );
     }
     mkdirSync(path.dirname(hedef), { recursive: true });
@@ -41,7 +45,9 @@ function vercelSqliteHazirla() {
   globalForPrisma.sofraDbHazir = true;
 }
 
-vercelSqliteHazirla();
+if (!postgresMi()) {
+  vercelSqliteHazirla();
+}
 
 export const prisma =
   globalForPrisma.prisma ??
