@@ -33,13 +33,13 @@ export function personelListeSatirHazirla(
     rol: IsletmeRol;
     ad: string;
     aktif: boolean;
-    user: { email: string };
+    user: { email: string; ad?: string | null };
   },
 ) {
   return {
     uyeId: uye.id,
     userId: uye.userId,
-    ad: personelGorunenAd(uye.ad, uye.user.email),
+    ad: personelGorunenAd(uye.ad, uye.user.email, uye.user.ad),
     email: uye.user.email,
     rol: uye.rol,
     rolEtiket: PERSONEL_ROL_ETIKET[uye.rol],
