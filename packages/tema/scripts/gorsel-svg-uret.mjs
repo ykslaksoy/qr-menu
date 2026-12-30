@@ -3,7 +3,7 @@ import { writeFileSync, mkdirSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const dir = join(dirname(fileURLToPath(import.meta.url)), "../../../uygulamalar/web/public/gorseller");
+const dir = join(dirname(fileURLToPath(import.meta.url)), "../../../public/gorseller");
 mkdirSync(dir, { recursive: true });
 
 const svgs = {

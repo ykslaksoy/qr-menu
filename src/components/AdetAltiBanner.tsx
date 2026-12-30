@@ -47,7 +47,7 @@ export function AdetAltiBanner({ isletme, compact }: Props) {
 
   if (d.uyariVer) {
     return (
-      <div className="rounded-2xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm">
+      <div className="rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-xs sm:rounded-2xl sm:px-4 sm:py-3 sm:text-sm">
         <p className="font-medium">
           Otomatik uyarı — ücretsiz kota aşıldı ({d.kullanilan}/{d.limit} sipariş bu ay)
         </p>
@@ -65,24 +65,24 @@ export function AdetAltiBanner({ isletme, compact }: Props) {
   const yuzde = Math.min(100, Math.round((d.kullanilan / d.limit) * 100));
 
   return (
-    <div className="rounded-2xl border border-line bg-card px-4 py-3 text-sm">
-      <div className="flex flex-wrap items-center justify-between gap-2">
+    <div className="rounded-xl border border-line bg-card px-3 py-2 text-xs sm:rounded-2xl sm:px-4 sm:py-3 sm:text-sm">
+      <div className="flex flex-wrap items-center justify-between gap-1.5 sm:gap-2">
         <p className="font-medium">
           Ücretsiz hak: {d.kalan} sipariş kaldı
           <span className="ml-1 font-normal text-muted">
-            ({d.kullanilan}/{d.limit} bu ay)
+            ({d.kullanilan}/{d.limit})
           </span>
         </p>
-        <span className="text-xs text-muted">Menü + Adisyon hediye</span>
+        <span className="hidden text-xs text-muted sm:inline">Menü + Adisyon hediye</span>
       </div>
-      <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-line">
+      <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-line sm:mt-2 sm:h-1.5">
         <div
           className={`h-full rounded-full ${yuzde >= 90 ? "bg-amber-500" : "bg-brand"}`}
           style={{ width: `${yuzde}%` }}
         />
       </div>
       {yuzde >= 90 ? (
-        <p className="mt-2 text-xs text-amber-800">
+        <p className="mt-1.5 hidden text-xs text-amber-800 sm:mt-2 sm:block">
           Kotaya yaklaşıyorsunuz — aşınca yöneticiye otomatik uyarı düşer, sipariş durmaz.
         </p>
       ) : null}

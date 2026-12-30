@@ -68,6 +68,9 @@ model IsletmeUye {
   userId    String
   user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
   rol       IsletmeRol
+  /** İşletmede görünen ad */
+  ad        String     @default("")
+  aktif     Boolean    @default(true)
 
   @@unique([isletmeId, userId])
 }

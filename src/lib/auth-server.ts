@@ -247,8 +247,8 @@ export function varsayilanMod(user: ModKullanici): SofraMod | null {
   if (platformAdminMi(user)) return "platform";
   if (user.zincir) return "zincir";
   if (user.isletmeler.length > 0) return "yonetici";
-  const uyelik = user.uyelikler[0];
-  if (!uyelik) return null;
+  const uyelik = user.uyelikler.find((u) => u.aktif) ?? user.uyelikler[0];
+  if (!uyelik || !uyelik.aktif) return null;
   if (uyelik.rol === "GARSON") return "garson";
   if (uyelik.rol === "MUTFAK") return "mutfak";
   if (uyelik.rol === "YONETICI") return "yonetici";
@@ -334,6 +334,22 @@ export async function yoneticiModKontrol() {
   const efektif = await efektifIsletmeGetir(user);
   if (!efektif) return null;
   return { user, mod, efektif };
+}
+
+/** Personel ekleme / düzenleme — şube yöneticisi veya ana yönetici (impersonate / zincir şube). */
+export async function personelYonetimKontrol() {
+  const y = await yoneticiModKontrol();
+  if (!y) return null;
+  const { user, efektif } = y;
+  const kayit = efektif.kayit;
+  if (kayit.userId === user.id) return y;
+  if (efektif.impersonating && platformAdminMi(user)) return y;
+  if (efektif.subeden && user.zincir) return y;
+  const uyelik = await prisma.isletmeUye.findFirst({
+    where: { isletmeId: kayit.id, userId: user.id, rol: "YONETICI", aktif: true },
+  });
+  if (uyelik) return y;
+  return null;
 }
 
 export async function zincirModKontrol() {

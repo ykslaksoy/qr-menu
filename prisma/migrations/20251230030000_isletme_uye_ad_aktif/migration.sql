@@ -1,0 +1,3 @@
+-- AlterTable
+ALTER TABLE "IsletmeUye" ADD COLUMN     "ad" TEXT NOT NULL DEFAULT '';
+ALTER TABLE "IsletmeUye" ADD COLUMN     "aktif" BOOLEAN NOT NULL DEFAULT true;
