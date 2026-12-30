@@ -19,6 +19,25 @@ export const MOD_ACIKLAMA: Record<SofraMod, string> = {
   mutfak: "Bekleyen siparişler ve hazır listesi",
 };
 
+/** Mod seçim ekranı — sade Türkçe başlık ve özet. */
+export const MOD_SECIM_BASLIK: Record<SofraMod, string> = {
+  platform: "Tüm işletmeler",
+  zincir: "Tüm şubeler",
+  yonetici: "Şube yönetimi",
+  garson: "Garson ekranı",
+  mutfak: "Mutfak ekranı",
+};
+
+export const MOD_SECIM_OZET: Record<SofraMod, string> = {
+  platform: "Platformdaki tüm kafeleri ve merkezi Sofra ayarlarını yönetin.",
+  zincir: "Zincirinizdeki şubeleri görün, karşılaştırın ve bir şubeye geçin.",
+  yonetici: "Menü, masalar, personel, raporlar ve günlük işletme ayarları.",
+  garson: "Masaları görün, sipariş alın, adisyon ve ödeme işlemlerini yapın.",
+  mutfak: "Gelen siparişleri hazırlayın; hazır olunca garsona bildirin.",
+};
+
+export const MOD_SECIM_SIRASI: SofraMod[] = ["yonetici", "garson", "mutfak", "zincir", "platform"];
+
 export const MOD_ANA_YOL: Record<SofraMod, string> = {
   platform: "/admin",
   zincir: "/subeler",

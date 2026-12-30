@@ -261,7 +261,7 @@ async function main() {
       email: garsonEmail,
       passwordHash: await bcrypt.hash(personelSifre, 10),
       uyelikler: {
-        create: { isletmeId, rol: "GARSON" },
+        create: { isletmeId, rol: "GARSON", ad: "Ahmet" },
       },
     },
   });
@@ -271,7 +271,7 @@ async function main() {
       email: garson2Email,
       passwordHash: await bcrypt.hash(personelSifre, 10),
       uyelikler: {
-        create: { isletmeId, rol: "GARSON" },
+        create: { isletmeId, rol: "GARSON", ad: "Mehmet" },
       },
     },
   });
@@ -287,7 +287,7 @@ async function main() {
       email: mutfakEmail,
       passwordHash: await bcrypt.hash(personelSifre, 10),
       uyelikler: {
-        create: { isletmeId, rol: "MUTFAK" },
+        create: { isletmeId, rol: "MUTFAK", ad: "Mutfak ekibi" },
       },
     },
   });

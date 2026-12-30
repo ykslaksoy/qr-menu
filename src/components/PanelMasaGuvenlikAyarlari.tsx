@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import type { Isletme } from "@/lib/store";
+import { PanelMasaGuvenlikModPanel } from "@/components/PanelMasaGuvenlikModPanel";
 import {
   VARSAYILAN_BEKLEYEN_DK,
   VARSAYILAN_HAREKETSIZLIK_SAAT,
@@ -13,7 +14,6 @@ import {
   masaGuvenlikAl,
   musteriAdisyonEtiketi,
   type AdisyonEtiketPreset,
-  type GuvenlikModu,
   type KdsIstasyonAtama,
   type MusteriCagriButonId,
 } from "@/lib/masa-oturum-client";
@@ -38,7 +38,7 @@ export function PanelMasaGuvenlikAyarlari({ isletme, onKaydet }: Props) {
       <div className="flex flex-wrap items-start justify-between gap-2">
         <h2 className="text-lg font-semibold">Masa sipariş güvenliği</h2>
         <Link href="/panel/masa-guvenlik" className="text-sm font-semibold text-brand underline">
-          Tarama / oturum günlüğü
+          Mod ve günlük →
         </Link>
       </div>
       <p className="mt-2 text-sm text-muted">
@@ -55,85 +55,11 @@ export function PanelMasaGuvenlikAyarlari({ isletme, onKaydet }: Props) {
         <span>Masa güvenliğini aç (garson onayı — varsayılan)</span>
       </label>
 
+      <div className="-mx-1 mt-4">
+        <PanelMasaGuvenlikModPanel isletme={isletme} onKaydet={onKaydet} compactBaslik />
+      </div>
+
       <fieldset className="mt-4 space-y-3" disabled={!g.aktif}>
-        <legend className="text-sm font-semibold">Güvenlik modu</legend>
-        <label className="flex cursor-pointer items-center gap-2 text-sm">
-          <input
-            type="radio"
-            name="guvenlikModu"
-            checked={(g.guvenlikModu ?? "garson_onay") === "garson_onay"}
-            onChange={() => patch({ guvenlikModu: "garson_onay" as GuvenlikModu })}
-          />
-          Garson onayı (önerilen)
-        </label>
-        <label className="flex cursor-pointer items-center gap-2 text-sm">
-          <input
-            type="radio"
-            name="guvenlikModu"
-            checked={g.guvenlikModu === "garson_onay_konum"}
-            onChange={() => patch({ guvenlikModu: "garson_onay_konum" })}
-          />
-          Garson onayı + isteğe bağlı konum (yakınsa otomatik açılır, uzaksa garson)
-        </label>
-
-        {g.guvenlikModu === "garson_onay_konum" ? (
-          <div className="grid gap-2 rounded-xl border border-line bg-black/[0.02] p-3 sm:grid-cols-3">
-            <label className="text-xs">
-              Enlem
-              <input
-                type="number"
-                step="any"
-                className="mt-1 w-full rounded-lg border border-line px-2 py-1.5 text-sm"
-                value={g.konum?.lat ?? ""}
-                onChange={(e) =>
-                  patch({
-                    konum: {
-                      lat: Number(e.target.value),
-                      lng: g.konum?.lng ?? 0,
-                      metre: g.konum?.metre ?? 80,
-                    },
-                  })
-                }
-              />
-            </label>
-            <label className="text-xs">
-              Boylam
-              <input
-                type="number"
-                step="any"
-                className="mt-1 w-full rounded-lg border border-line px-2 py-1.5 text-sm"
-                value={g.konum?.lng ?? ""}
-                onChange={(e) =>
-                  patch({
-                    konum: {
-                      lat: g.konum?.lat ?? 0,
-                      lng: Number(e.target.value),
-                      metre: g.konum?.metre ?? 80,
-                    },
-                  })
-                }
-              />
-            </label>
-            <label className="text-xs">
-              Yarıçap (m)
-              <input
-                type="number"
-                className="mt-1 w-full rounded-lg border border-line px-2 py-1.5 text-sm"
-                value={g.konum?.metre ?? 80}
-                onChange={(e) =>
-                  patch({
-                    konum: {
-                      lat: g.konum?.lat ?? 0,
-                      lng: g.konum?.lng ?? 0,
-                      metre: Number(e.target.value) || 80,
-                    },
-                  })
-                }
-              />
-            </label>
-          </div>
-        ) : null}
-
         <fieldset className="mt-2 space-y-2 rounded-xl border border-line bg-black/[0.02] p-3">
           <legend className="px-1 text-sm font-semibold">KDS istasyon (kategori)</legend>
           <p className="text-xs text-muted">Mutfak ekranında ürünlerin hangi istasyona düşeceği.</p>

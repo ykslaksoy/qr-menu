@@ -39,9 +39,42 @@ export type SalonPlaniAyar = {
   yukseklik: number;
   bolgeler: SalonBolge[];
   sabitOgeler: SalonSabitOge[];
+  /** Tüm masaların plan üzerindeki şekli (işletme düzeyi) */
+  masaSekli?: MasaSekil;
   /** Kullanıcı düzenleyicide kaydettiyse */
   duzenlendi?: boolean;
 };
+
+export const MASA_SEKIL_ETIKET: Record<MasaSekil, string> = {
+  yuvarlak: "Yuvarlak",
+  kare: "Kare",
+  dikdortgen: "Dikdörtgen (yatay)",
+};
+
+export function salonMasaSekli(plan: SalonPlaniAyar): MasaSekil {
+  return plan.masaSekli ?? "dikdortgen";
+}
+
+/** Şekle göre masa boyutu — dikdörtgen yatay (genişlik > yükseklik). */
+export function masaSekilBoyut(sekil: MasaSekil): { w: number; h: number } {
+  if (sekil === "yuvarlak") return { w: 88, h: 88 };
+  if (sekil === "kare") return { w: 96, h: 96 };
+  return { w: 110, h: 80 };
+}
+
+export function masaSalonSekilUygula(salon: MasaSalonYerlesim, sekil: MasaSekil): MasaSalonYerlesim {
+  const { w, h } = masaSekilBoyut(sekil);
+  return { ...salon, sekil, w, h };
+}
+
+export function masalaraSalonSekilUygula(masalar: Masa[], sekil: MasaSekil): Masa[] {
+  return masalar.map((m) => (m.salon ? { ...m, salon: masaSalonSekilUygula(m.salon, sekil) } : m));
+}
+
+export function masalariPlanSekliyle(masalar: Masa[], plan: SalonPlaniAyar): Masa[] {
+  const sekil = salonMasaSekli(plan);
+  return masalaraSalonSekilUygula(masalar, sekil);
+}
 
 export const VARSAYILAN_BOLGELER: SalonBolge[] = [
   { id: "ic-salon", ad: "İç salon", sira: 0 },
@@ -80,27 +113,25 @@ export function otomatikSalonYerlesim(
   masalar: Masa[],
   bolgeId: string,
   tuval = { w: SALON_TUVAL_GENISLIK, h: SALON_TUVAL_YUKSEKLIK },
+  masaSekli: MasaSekil = "dikdortgen",
 ): Masa[] {
   const pad = 48;
   const cols = Math.max(2, Math.ceil(Math.sqrt(masalar.length)));
-  const cellW = 112;
-  const cellH = 88;
+  const { w: cellW, h: cellH } = masaSekilBoyut(masaSekli);
   const gap = 20;
   return masalar.map((m, i) => {
     const col = i % cols;
     const row = Math.floor(i / cols);
-    return {
-      ...m,
-      salon: {
-        bolgeId,
-        x: pad + col * (cellW + gap),
-        y: pad + row * (cellH + gap),
-        w: m.salon?.w ?? (m.ad.length > 8 ? 120 : 96),
-        h: m.salon?.h ?? 80,
-        sekil: m.salon?.sekil ?? "dikdortgen",
-        rotasyon: m.salon?.rotasyon ?? 0,
-      },
+    const salon: MasaSalonYerlesim = {
+      bolgeId,
+      x: pad + col * (cellW + gap),
+      y: pad + row * (cellH + gap),
+      w: cellW,
+      h: cellH,
+      sekil: masaSekli,
+      rotasyon: m.salon?.rotasyon ?? 0,
     };
+    return { ...m, salon };
   });
 }
 
@@ -113,14 +144,18 @@ export function masalariSalonGosterim(
   const hepsiKonumlu =
     plan.duzenlendi &&
     bolgeMasalarListe.every((m) => m.salon && m.salon.bolgeId === bolgeId);
+  const sekil = salonMasaSekli(plan);
   if (hepsiKonumlu) {
-    return { masalar: bolgeMasalarListe, otomatik: false };
+    return { masalar: masalariPlanSekliyle(bolgeMasalarListe, plan), otomatik: false };
   }
   return {
-    masalar: otomatikSalonYerlesim(bolgeMasalarListe, bolgeId, {
-      w: plan.genislik,
-      h: plan.yukseklik,
-    }),
+    masalar: masalariPlanSekliyle(
+      otomatikSalonYerlesim(bolgeMasalarListe, bolgeId, {
+        w: plan.genislik,
+        h: plan.yukseklik,
+      }, sekil),
+      plan,
+    ),
     otomatik: true,
   };
 }
@@ -149,6 +184,7 @@ export function salonDemoKadikoySeed(): {
       { id: "bar-1", bolgeId: "ic-salon", tur: "bar", ad: "Bar", x: 40, y: 40, w: 200, h: 56 },
       { id: "kapi-1", bolgeId: "ic-salon", tur: "kapi", ad: "Giriş", x: 420, y: 620, w: 160, h: 40 },
     ],
+    masaSekli: "dikdortgen",
     duzenlendi: true,
   };
   const masaSalon: Record<string, MasaSalonYerlesim> = {};
@@ -158,16 +194,20 @@ export function salonDemoKadikoySeed(): {
     { key: "3", x: 320, y: 340, sekil: "kare" as MasaSekil, w: 86, h: 86 },
     { key: "4", x: 520, y: 340, sekil: "dikdortgen" as MasaSekil, w: 110, h: 80 },
   ];
+  const demoSekil = salonMasaSekli(salonPlani);
   for (const p of ic) {
-    masaSalon[p.key] = {
-      bolgeId: "ic-salon",
-      x: p.x,
-      y: p.y,
-      w: p.w,
-      h: p.h,
-      sekil: p.sekil,
-      rotasyon: 0,
-    };
+    masaSalon[p.key] = masaSalonSekilUygula(
+      {
+        bolgeId: "ic-salon",
+        x: p.x,
+        y: p.y,
+        w: p.w,
+        h: p.h,
+        sekil: demoSekil,
+        rotasyon: 0,
+      },
+      demoSekil,
+    );
   }
   return { salonPlani, masaSalon };
 }
@@ -201,7 +241,12 @@ export function salonPlaniKaliciYap(
     }
     birlesik.masalar = sonMasalar;
   }
-  return { masalar: sonMasalar, salonPlani: plan };
+  const sekil = salonMasaSekli(plan);
+  sonMasalar = masalaraSalonSekilUygula(sonMasalar, sekil);
+  return {
+    masalar: sonMasalar,
+    salonPlani: { ...plan, masaSekli: sekil },
+  };
 }
 
 /** "Masa 12" → 12 */
@@ -337,13 +382,15 @@ export function bolgeMasaSayisiUygula(
         x: 40 + (i % 5) * 114,
         y: 40 + Math.floor(i / 5) * 98,
       };
+      const sekil = salonMasaSekli(sonPlan);
+      const { w, h } = masaSekilBoyut(sekil);
       const salon: MasaSalonYerlesim = {
         bolgeId,
         x: konum.x,
         y: konum.y,
-        w: 96,
-        h: 80,
-        sekil: "kare",
+        w,
+        h,
+        sekil,
         rotasyon: 0,
       };
       sonMasalar.push({

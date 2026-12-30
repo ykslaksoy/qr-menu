@@ -139,6 +139,15 @@ export async function POST(req: Request) {
     if (!user || !(await sifreDogrula(sifre, user.passwordHash))) {
       return NextResponse.json({ hata: "Geçersiz giriş" }, { status: 401 });
     }
+    if (
+      user.isletmeler.length === 0 &&
+      !user.zincir &&
+      !platformAdminMi(user) &&
+      user.uyelikler.length > 0 &&
+      !user.uyelikler.some((u) => u.aktif)
+    ) {
+      return NextResponse.json({ hata: "Hesabınız pasif. Yöneticinizle iletişime geçin." }, { status: 403 });
+    }
     const mod = varsayilanMod(user);
     if (!mod) {
       return NextResponse.json({ hata: "Hesaba bağlı rol bulunamadı" }, { status: 403 });

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { isletmePersonelKontrol } from "@/lib/auth-server";
-import { garsonGorunenAd } from "@/lib/sorumlu-masa";
+import { personelGorunenAd } from "@/lib/personel";
 import { prisma } from "@/lib/prisma";
 
 type Params = { params: Promise<{ slug: string }> };
@@ -14,16 +14,16 @@ export async function GET(_req: Request, { params }: Params) {
   }
 
   const uyeler = await prisma.isletmeUye.findMany({
-    where: { isletmeId: yetki.efektif.kayit.id, rol: "GARSON" },
+    where: { isletmeId: yetki.efektif.kayit.id, rol: "GARSON", aktif: true },
     include: { user: { select: { id: true, email: true } } },
-    orderBy: { user: { email: "asc" } },
+    orderBy: [{ ad: "asc" }, { user: { email: "asc" } }],
   });
 
   const garsonlar = uyeler.map((u) => ({
     uyeId: u.id,
     userId: u.userId,
     email: u.user.email,
-    ad: garsonGorunenAd(u.user.email),
+    ad: personelGorunenAd(u.ad, u.user.email),
   }));
 
   return NextResponse.json({

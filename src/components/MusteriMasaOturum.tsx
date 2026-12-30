@@ -2,8 +2,11 @@
 
 import { useCallback, useEffect, useState } from "react";
 import QRCode from "qrcode";
-import type { MasaCihazSonuc } from "@/lib/masa-oturum-client";
+import type { GuvenlikModu, MasaCihazSonuc } from "@/lib/masa-oturum-client";
 import { masaCihazIdAl } from "@/lib/use-masa-cihaz";
+
+const KONUM_ACIKLAMA =
+  "Siparişin masadan geldiğini doğrulamak için konumunuzu bir kez kontrol ediyoruz; izin vermezseniz garson onaylar.";
 
 type Props = {
   slug: string;
@@ -11,6 +14,9 @@ type Props = {
   masaAd: string;
   anaRenk: string;
   guvenlikAktif: boolean;
+  guvenlikModu?: GuvenlikModu;
+  /** garson_onay_konum ve işletme konumu kayıtlı */
+  konumKontrolAktif?: boolean;
   /** URL ?katil= — masaya katıl QR okutuldu */
   katilTokenFromUrl?: string | null;
   donenTokenFromUrl?: string | null;
@@ -23,6 +29,8 @@ export function MusteriMasaOturum({
   masaAd,
   anaRenk,
   guvenlikAktif,
+  guvenlikModu = "garson_onay",
+  konumKontrolAktif = false,
   katilTokenFromUrl,
   donenTokenFromUrl,
   onSiparisAcik,
@@ -31,6 +39,7 @@ export function MusteriMasaOturum({
   const [pin, setPin] = useState("");
   const [mesaj, setMesaj] = useState("");
   const [yukleniyor, setYukleniyor] = useState(false);
+  const [konumOnayAdimi, setKonumOnayAdimi] = useState(false);
   const cihazId = masaCihazIdAl();
 
   const senkron = useCallback(
@@ -85,32 +94,51 @@ export function MusteriMasaOturum({
     return () => clearInterval(t);
   }, [guvenlikAktif, senkron]);
 
-  async function siparisTalep() {
+  async function siparisTalep(konumDene: boolean) {
     setYukleniyor(true);
     setMesaj("");
+    setKonumOnayAdimi(false);
     let konum: { lat: number; lng: number } | undefined;
-    try {
-      konum = await new Promise<{ lat: number; lng: number }>((resolve, reject) => {
-        if (!navigator.geolocation) reject(new Error("yok"));
-        navigator.geolocation.getCurrentPosition(
-          (p) => resolve({ lat: p.coords.latitude, lng: p.coords.longitude }),
-          () => reject(new Error("red")),
-          { timeout: 8000, maximumAge: 60_000 },
-        );
-      });
-    } catch {
-      /* konum yok → garson onayı */
+    if (konumDene && konumKontrolAktif && guvenlikModu === "garson_onay_konum") {
+      try {
+        konum = await new Promise<{ lat: number; lng: number }>((resolve, reject) => {
+          if (!navigator.geolocation) reject(new Error("yok"));
+          navigator.geolocation.getCurrentPosition(
+            (p) => resolve({ lat: p.coords.latitude, lng: p.coords.longitude }),
+            () => reject(new Error("red")),
+            { timeout: 12_000, maximumAge: 30_000, enableHighAccuracy: true },
+          );
+        });
+      } catch {
+        /* izin yok → garson onayı */
+      }
     }
     const yanit = await fetch(`/api/m/${slug}/masa-oturum`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ islem: "siparis-talep", masaId, cihazId, konum }),
     });
+    const body = (await yanit.json()) as MasaCihazSonuc & { konumOnay?: boolean };
     setYukleniyor(false);
     if (yanit.ok) {
-      setMesaj("Garsona haber verildi — kısa süre içinde masanıza gelecek.");
-      await senkron();
+      if (body.konumOnay || body.durum === "izinli") {
+        setMesaj("Konumunuz doğrulandı — sipariş verebilirsiniz.");
+      } else if (konumDene && konum) {
+        setMesaj("Masaya yakın görünmüyorsunuz; garsona haber verildi.");
+      } else {
+        setMesaj("Garsona haber verildi — kısa süre içinde masanıza gelecek.");
+      }
+      await senkron(body as Record<string, unknown>);
     }
+  }
+
+  function siparisButonuBas() {
+    if (konumKontrolAktif && guvenlikModu === "garson_onay_konum") {
+      setKonumOnayAdimi(true);
+      setMesaj("");
+      return;
+    }
+    void siparisTalep(false);
   }
 
   async function pinGonder(e: React.FormEvent) {
@@ -177,17 +205,49 @@ export function MusteriMasaOturum({
     return (
       <Kart anaRenk={anaRenk}>
         <p className="text-sm text-muted">
-          Menüyü inceleyebilirsiniz. Sipariş için garson onayı gerekir.
+          Menüyü inceleyebilirsiniz. Sipariş için{" "}
+          {konumKontrolAktif ? "konum doğrulaması veya garson" : "garson"} onayı gerekir.
         </p>
-        <button
-          type="button"
-          disabled={yukleniyor}
-          onClick={() => void siparisTalep()}
-          className="mt-3 w-full rounded-full py-3 text-sm font-semibold text-white disabled:opacity-60"
-          style={{ background: anaRenk }}
-        >
-          Sipariş vermek istiyorum
-        </button>
+        {konumOnayAdimi ? (
+          <div className="mt-3 space-y-2">
+            <p className="text-xs leading-snug text-muted">{KONUM_ACIKLAMA}</p>
+            <button
+              type="button"
+              disabled={yukleniyor}
+              onClick={() => void siparisTalep(true)}
+              className="w-full rounded-full py-3 text-sm font-semibold text-white disabled:opacity-60"
+              style={{ background: anaRenk }}
+            >
+              Konumumu kontrol et
+            </button>
+            <button
+              type="button"
+              disabled={yukleniyor}
+              onClick={() => void siparisTalep(false)}
+              className="w-full rounded-full border py-2.5 text-sm font-medium disabled:opacity-60"
+              style={{ borderColor: anaRenk + "66", color: anaRenk }}
+            >
+              Garson onaylasın
+            </button>
+            <button
+              type="button"
+              className="w-full text-center text-xs text-muted underline"
+              onClick={() => setKonumOnayAdimi(false)}
+            >
+              Vazgeç
+            </button>
+          </div>
+        ) : (
+          <button
+            type="button"
+            disabled={yukleniyor}
+            onClick={siparisButonuBas}
+            className="mt-3 w-full rounded-full py-3 text-sm font-semibold text-white disabled:opacity-60"
+            style={{ background: anaRenk }}
+          >
+            Sipariş vermek istiyorum
+          </button>
+        )}
         {mesaj ? <p className="mt-2 text-center text-xs text-muted">{mesaj}</p> : null}
       </Kart>
     );
