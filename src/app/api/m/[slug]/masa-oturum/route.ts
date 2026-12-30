@@ -6,7 +6,7 @@ import {
 } from "@/lib/auth-server";
 import { canliYayinMasa } from "@/lib/sorumlu-masa";
 import { donenQrTokenCoz, donenQrTokenUret } from "@/lib/masa-imza";
-import { konumYeterliMi } from "@/lib/masa-konum";
+import { isletmeKonumTanimli, konumYeterliMi } from "@/lib/masa-konum";
 import { garsonKaynakFromUser } from "@/lib/personel-gorunen-ad";
 import { masaAcikItirazlar } from "@/lib/dijital-adisyon";
 import {
@@ -191,6 +191,7 @@ export async function POST(req: Request, { params }: Params) {
     let konumOnay = false;
     if (
       g.guvenlikModu === "garson_onay_konum" &&
+      isletmeKonumTanimli(g.konum) &&
       g.konum &&
       body.konum &&
       typeof body.konum.lat === "number" &&

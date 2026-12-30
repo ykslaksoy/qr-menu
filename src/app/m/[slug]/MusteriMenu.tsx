@@ -74,6 +74,8 @@ type MenuVeri = {
   filigran?: boolean;
   siparisAcik?: boolean;
   masaGuvenlikAktif?: boolean;
+  masaGuvenlikModu?: "garson_onay" | "garson_onay_konum";
+  masaGuvenlikKonumKontrol?: boolean;
   adisyonMusteriEtiket?: string;
   musteriCagriButonlari?: import("@/lib/masa-oturum-client").MusteriCagriButonId[];
   adetAlti?: {
@@ -604,6 +606,8 @@ export default function MusteriMenuClient({
             masaAd={masaEtiket(masa.ad, dil)}
             anaRenk={tema.anaRenk}
             guvenlikAktif
+            guvenlikModu={menu.masaGuvenlikModu}
+            konumKontrolAktif={Boolean(menu.masaGuvenlikKonumKontrol)}
             katilTokenFromUrl={searchParams.get("katil")}
             donenTokenFromUrl={searchParams.get("donen")}
             onSiparisAcik={setOturumSiparisAcik}

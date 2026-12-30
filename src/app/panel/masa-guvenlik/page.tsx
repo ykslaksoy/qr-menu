@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useMemo } from "react";
+import { PanelMasaGuvenlikModPanel } from "@/components/PanelMasaGuvenlikModPanel";
 import { useIsletme } from "@/lib/useIsletme";
 import { masaGuvenlikAl, type TaramaLogKayit } from "@/lib/masa-oturum-client";
 
@@ -13,8 +14,8 @@ function formatZaman(iso: string) {
   }
 }
 
-export default function PanelMasaGuvenlikLogPage() {
-  const { isletme } = useIsletme();
+export default function PanelMasaGuvenlikPage() {
+  const { isletme, kaydet } = useIsletme();
   const log = useMemo(() => {
     if (!isletme) return [] as TaramaLogKayit[];
     const g = masaGuvenlikAl(isletme);
@@ -34,13 +35,15 @@ export default function PanelMasaGuvenlikLogPage() {
             ← Ayarlar
           </Link>
         </p>
-        <h1 className="mt-2 font-[family-name:var(--font-baslik)] text-3xl font-semibold">
-          Masa güvenlik günlüğü
+        <h1 className="mt-2 font-[family-name:var(--font-baslik)] text-2xl font-semibold sm:text-3xl">
+          Masa güvenliği
         </h1>
         <p className="mt-1 text-sm text-muted">
-          QR tarama, oturum açılış/kapanış ve cihaz katılımları (son 500 kayıt).
+          Sipariş onayı modu ve işletme konumu. Değişiklikler kaydedildiğinde hemen geçerli olur.
         </p>
       </div>
+
+      <PanelMasaGuvenlikModPanel isletme={isletme} onKaydet={(sonraki) => kaydet(sonraki)} />
 
       <section className="rounded-2xl border border-line bg-card p-4">
         <h2 className="text-sm font-semibold uppercase tracking-wide text-muted">Açık oturumlar</h2>
@@ -65,6 +68,7 @@ export default function PanelMasaGuvenlikLogPage() {
       </section>
 
       <section className="overflow-x-auto rounded-2xl border border-line bg-card">
+        <h2 className="border-b border-line px-4 py-3 text-sm font-semibold">Tarama günlüğü</h2>
         <table className="w-full min-w-[640px] text-left text-sm">
           <thead className="border-b border-line bg-black/[0.03] text-xs uppercase tracking-wide text-muted">
             <tr>
